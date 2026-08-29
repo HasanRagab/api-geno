@@ -123,6 +123,7 @@ function parseV3(spec: unknown): OpenAPIModel {
 
 	const endpoints: Endpoint[] = [];
 	const paths = isObject(spec.paths) ? spec.paths : {};
+	const inlineBodySchemas: Record<string, Schema> = {};
 
 	for (const [rawPath, methodsRaw] of Object.entries(paths)) {
 		const path = normalizePath(rawPath);
@@ -144,9 +145,18 @@ function parseV3(spec: unknown): OpenAPIModel {
 			const requestBody = contentType
 				? normalizeSchema(requestBodyContent[contentType]?.schema)
 				: undefined;
-			const requestBodyRef = contentType
+			let requestBodyRef = contentType
 				? extractSchemaRef(requestBodyContent[contentType]?.schema)
 				: undefined;
+
+			// Inline body schemas (no $ref) — synthesize a type name so the generator
+			// can reference it in the service method signature and validation layer.
+			if (requestBody && !requestBodyRef) {
+				const operationId = getOperationId(d, method, path);
+				const bodyTypeName = `${operationId}Body`;
+				inlineBodySchemas[bodyTypeName] = requestBody;
+				requestBodyRef = bodyTypeName;
+			}
 
 			const responseRef = getSuccessResponseRef(d);
 			const queryParams = parameters.filter((p) => p.in === "query");
@@ -177,6 +187,8 @@ function parseV3(spec: unknown): OpenAPIModel {
 	for (const [name, schema] of Object.entries(schemaSource)) {
 		normalizedSchemas[name] = normalizeSchema(schema);
 	}
+	// Merge inline body schemas so they appear in types/ and validation/.
+	Object.assign(normalizedSchemas, inlineBodySchemas);
 
 	createQuerySchemaReference(endpoints, normalizedSchemas);
 
@@ -215,6 +227,7 @@ function parseV2(spec: unknown): OpenAPIModel {
 
 	const endpoints: Endpoint[] = [];
 	const paths = isObject(spec.paths) ? spec.paths : {};
+	const inlineBodySchemas: Record<string, Schema> = {};
 
 	for (const [rawPath, methodsRaw] of Object.entries(paths)) {
 		const path = normalizePath(rawPath);
@@ -235,9 +248,17 @@ function parseV2(spec: unknown): OpenAPIModel {
 			const requestBody = bodyParam
 				? normalizeSchema(bodyParam.schema)
 				: undefined;
-			const requestBodyRef = bodyParam
+			let requestBodyRef = bodyParam
 				? extractSchemaRef(bodyParam.schema)
 				: undefined;
+
+			// Inline body schemas (no $ref) — synthesize a type name.
+			if (requestBody && !requestBodyRef) {
+				const operationId = getOperationId(d, method, path);
+				const bodyTypeName = `${operationId}Body`;
+				inlineBodySchemas[bodyTypeName] = requestBody;
+				requestBodyRef = bodyTypeName;
+			}
 
 			const consumes = Array.isArray(d.consumes)
 				? d.consumes
@@ -273,6 +294,7 @@ function parseV2(spec: unknown): OpenAPIModel {
 	for (const [name, schema] of Object.entries(definitions)) {
 		normalizedSchemas[name] = normalizeSchema(schema);
 	}
+	Object.assign(normalizedSchemas, inlineBodySchemas);
 
 	createQuerySchemaReference(endpoints, normalizedSchemas);
 
