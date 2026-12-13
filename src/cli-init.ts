@@ -1,7 +1,7 @@
 export interface InitAnswers {
 	input: string;
 	output: string;
-	adapter: "axios" | "fetch";
+	adapter: "fetch";
 	noZod: boolean;
 	splitServices: boolean;
 	plugins: string[];
@@ -10,7 +10,7 @@ export interface InitAnswers {
 export interface InitConfig {
 	input: string;
 	output: string;
-	httpAdapter: "axios" | "fetch";
+	httpAdapter: "fetch";
 	noZod: boolean;
 	splitServices: boolean;
 	plugins: string[];

@@ -1,0 +1,39 @@
+openapi: "3.0.3"
+info:
+  title: Anchors API
+  version: "1.0.0"
+servers:
+  - url: "http://localhost:4000"
+paths:
+  /items:
+    get:
+      operationId: listItems
+      parameters: &commonParams
+        - in: query
+          name: q
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+  /other:
+    get:
+      operationId: getOther
+      parameters:
+        <<: *commonParams
+      responses:
+        "200":
+          description: OK
+components:
+  schemas:
+    Base: &base
+      type: object
+      properties:
+        id:
+          type: string
+    Extended:
+      <<: *base
+      properties:
+        name:
+          type: string

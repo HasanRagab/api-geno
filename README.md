@@ -3,7 +3,7 @@
 TypeScript API client generator from OpenAPI specs. Produces typed services with [Zod](https://zod.dev) validation and [neverthrow](https://github.com/supermacro/neverthrow) `Result` returns — no thrown exceptions.
 
 ```bash
-npx api-geno generate -i openapi.json -o src/api
+npx api-geno generate -i openapi.yaml -o src/api
 npx api-geno generate -i https://api.example.com/openapi.json -o src/api
 ```
 
@@ -11,8 +11,8 @@ npx api-geno generate -i https://api.example.com/openapi.json -o src/api
 
 ## Features
 
-- **File or URL input** — pass a local JSON file or a remote spec URL directly
-- **Axios or Fetch** — choose your HTTP adapter with `--adapter`
+- **File or URL input** — pass a local JSON or YAML file, or a remote spec URL
+- **Fetch only** — generated code uses the platform `fetch`; no HTTP client dependency
 - **Zod validation** — request bodies and query params are validated at runtime (disable with `--no-zod`)
 - **neverthrow Results** — every service method returns `Result<T, AppError>` instead of throwing
 - **Per-tag services** — endpoints are split into typed service classes by tag (e.g. `UsersService`, `OrdersService`)
@@ -22,12 +22,25 @@ npx api-geno generate -i https://api.example.com/openapi.json -o src/api
 
 ---
 
+## Requirements
+
+- Node.js 20 or newer to run the generator
+- `neverthrow` and `zod` installed in the project that uses the generated code
+
+## Upgrading: axios removed
+
+The axios adapter no longer exists. Remove `adapter: "axios"` from your config file (or set it to `"fetch"`), drop any `AXIOS_INSTANCE` usage, and regenerate.
+
+---
+
 ## Installation
 
 ```bash
 npm install -D api-geno
+npm install neverthrow zod
 # or
 bun add -D api-geno
+bun add neverthrow zod
 ```
 
 ---
@@ -43,9 +56,6 @@ npx api-geno generate -i https://petstore3.swagger.io/api/v3/openapi.json -o src
 
 # Format output and write a coverage report
 npx api-geno generate -i openapi.json -o src/api --format --report
-
-# Use fetch instead of axios
-npx api-geno generate -i openapi.json -o src/api --adapter fetch
 
 # Watch for changes
 npx api-geno generate -i openapi.json -o src/api --watch
@@ -63,7 +73,7 @@ src/api/
 │   └── OrdersService.ts
 ├── types.ts            # Zod schemas + inferred TypeScript types
 ├── errors.ts           # AppError, HttpError, ValidationError
-├── http-adapter.ts     # Axios or Fetch implementation
+├── http-adapter.ts     # fetch implementation
 ├── openapi.config.ts   # Base URL and auth config
 └── request-helper.ts   # BaseService, request pipeline
 ```
@@ -71,8 +81,8 @@ src/api/
 ### Using the generated client
 
 ```ts
-import { ApiClient } from './src/api/client';
-import { OpenAPI } from './src/api/openapi.config';
+import { ApiClient } from './src/api/client.js';
+import { OpenAPI } from './src/api/openapi.config.js';
 
 const client = new ApiClient(OpenAPI);
 
@@ -100,6 +110,32 @@ OpenAPI.TOKEN = () => localStorage.getItem('token');
 client.updateConfig({ BASE: 'https://api.staging.example.com' });
 ```
 
+### Transport: custom fetch, timeout, retry, interceptors
+
+```ts
+// Custom transport (proxy, logging, test double)
+OpenAPI.FETCH = (url, init) => fetch(url, init);
+
+// Milliseconds per attempt, including reading the body
+OpenAPI.TIMEOUT = 10_000;
+
+// Off unless set. Retries network errors, timeouts and 408/429/500/502/503/504
+// for GET, HEAD, OPTIONS, PUT and DELETE. POST and PATCH are not retried
+// unless you list them in `methods`.
+OpenAPI.RETRY = { limit: 2, delay: (attempt) => attempt * 500 };
+
+// Refresh a token and replay the request once
+OpenAPI.INTERCEPTORS = {
+  response: async (response, { url, init }) => {
+    if (response.status !== 401) return response;
+    init.headers.Authorization = `Bearer ${await refreshToken()}`;
+    return fetch(url, init);
+  },
+};
+```
+
+A replay inside an interceptor calls whatever function you use there, so call your own `FETCH` if you set one. Upload/download progress and response streaming are not supported.
+
 ---
 
 ## CLI reference
@@ -110,9 +146,9 @@ api-geno generate -i <source> -o <dir> [options]
 
 | Flag | Default | Description |
 |---|---|---|
-| `-i, --input <source>` | — | **Required.** File path or URL to OpenAPI JSON spec |
+| `-i, --input <source>` | — | **Required.** File path or URL to OpenAPI 3.x spec (JSON or YAML) |
 | `-o, --output <dir>` | — | **Required.** Output directory |
-| `--adapter <adapter>` | `axios` | HTTP adapter: `axios` or `fetch` |
+| `--adapter <adapter>` | `fetch` | HTTP adapter; only `fetch` is supported |
 | `--error-style <style>` | `both` | Error types: `class`, `shape`, or `both` |
 | `--no-zod` | — | Skip Zod schema generation |
 | `--no-split-services` | — | Emit one `ApiService` instead of per-tag classes |
@@ -171,7 +207,7 @@ const { files, stats } = generateFromOpenAPI('openapi.json', [], {
 
 // From string (e.g. after fetching a URL yourself)
 const { files, stats } = generateFromOpenAPIContent(jsonString, [], {
-  httpAdapter: 'axios',
+  httpAdapter: 'fetch',
 });
 
 // files — Record<string, string> — file path → content
@@ -181,7 +217,7 @@ const { files, stats } = generateFromOpenAPIContent(jsonString, [], {
 ### Plugin API
 
 ```ts
-import type { GeneratorPlugin } from 'api-geno/plugins/plugin';
+import type { GeneratorPlugin } from 'api-geno';
 
 const myPlugin: GeneratorPlugin = {
   name: 'my-plugin',
@@ -189,7 +225,7 @@ const myPlugin: GeneratorPlugin = {
     return { ...endpoint, operationId: endpoint.operationId.toLowerCase() };
   },
   afterGenerate(files, api) {
-    files['index.ts'] = `export * from './client';\n`;
+    files['index.ts'] = `export * from './client.js';\n`;
   },
 };
 

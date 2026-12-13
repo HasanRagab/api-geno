@@ -1,0 +1,75 @@
+openapi: "3.0.3"
+info:
+  title: Tags API
+  version: "1.0.0"
+servers:
+  - url: "http://localhost:4000"
+paths:
+  /users:
+    get:
+      operationId: listUsers
+      tags:
+        - Users
+      responses:
+        "200":
+          description: OK
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags:
+        - Users
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+  /orders:
+    get:
+      operationId: listOrders
+      tags:
+        - user-profile
+      responses:
+        "200":
+          description: OK
+  /media-files:
+    get:
+      operationId: listMedia
+      tags:
+        - media/2024
+      responses:
+        "200":
+          description: OK
+  /tags-with-dash:
+    get:
+      operationId: getDashTag
+      tags:
+        - my-tag
+      responses:
+        "200":
+          description: OK
+  /tags-with-space:
+    get:
+      operationId: getSpaceTag
+      tags:
+        - my tag
+      responses:
+        "200":
+          description: OK
+  /tags-unicode:
+    get:
+      operationId: getUnicodeTag
+      tags:
+        - ユーザー
+      responses:
+        "200":
+          description: OK
+  /no-tag:
+    get:
+      operationId: getUntagged
+      responses:
+        "200":
+          description: OK
