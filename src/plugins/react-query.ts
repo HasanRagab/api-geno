@@ -1,4 +1,5 @@
 import { CodeBuilder } from "../codegen/builder";
+import { getServiceName } from "../generator/client";
 import type { Endpoint, OpenAPIModel } from "../models";
 import type { GeneratorPlugin } from "./plugin";
 
@@ -20,7 +21,7 @@ export const ReactQueryPlugin: GeneratorPlugin = {
 		}
 
 		for (const [tag, endpoints] of Object.entries(services)) {
-			const serviceName = `${tag}Service`;
+			const serviceName = getServiceName(endpoints[0]?.tags);
 			b.line(`import { ${serviceName} } from "./services/${serviceName}.js";`);
 
 			for (const ep of endpoints) {

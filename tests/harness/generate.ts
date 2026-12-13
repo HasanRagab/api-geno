@@ -11,6 +11,7 @@ export interface GenerateSdkOptions {
 	flat?: boolean;
 	errorStyle?: "class" | "shape" | "both";
 	strictMode?: boolean;
+	noZod?: boolean;
 	plugins?: unknown[];
 	expectFailure?: boolean;
 }
@@ -35,6 +36,7 @@ export async function generateSdk(
 			errorStyle: rest.errorStyle,
 			flat: rest.flat,
 			splitServices: rest.splitServices,
+			noZod: rest.noZod,
 		};
 		const result = generateFromOpenAPIContent(
 			spec,

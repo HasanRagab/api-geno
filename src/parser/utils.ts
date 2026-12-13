@@ -13,6 +13,54 @@ export function extractSchemaRef(schema: unknown): string | undefined {
 	return undefined;
 }
 
+function isNullSchema(schema: unknown): boolean {
+	return isObject(schema) && schema.type === "null";
+}
+
+/**
+ * OpenAPI 3.1 writes "or null" as a list of types or as a union member.
+ * Both become `nullable` on the rest of the schema.
+ */
+function withoutNull(schema: RawObject): Schema | undefined {
+	let rest: RawObject | undefined;
+
+	if (Array.isArray(schema.type)) {
+		const types = schema.type.filter((t) => t !== "null");
+		if (types.length === 0) return { type: "null" };
+		const member =
+			types.length === 1
+				? normalizeSchema({ ...schema, type: types[0] })
+				: {
+						anyOf: types.map((type) => normalizeSchema({ ...schema, type })),
+					};
+		return types.length === schema.type.length
+			? member
+			: { ...member, nullable: true };
+	}
+
+	for (const field of ["anyOf", "oneOf"] as const) {
+		const members = schema[field];
+		if (!Array.isArray(members) || !members.some(isNullSchema)) continue;
+		const others = members.filter((m) => !isNullSchema(m));
+		if (others.length === 0) return { type: "null" };
+		rest =
+			others.length === 1
+				? { ...(others[0] as RawObject) }
+				: { ...schema, [field]: others };
+		if (typeof schema.description === "string") {
+			rest.description = schema.description;
+		}
+		return { ...normalizeSchema(rest), nullable: true };
+	}
+
+	if (Array.isArray(schema.enum) && schema.enum.includes(null)) {
+		const values = schema.enum.filter((v) => v !== null);
+		return { ...normalizeSchema({ ...schema, enum: values }), nullable: true };
+	}
+
+	return undefined;
+}
+
 export function normalizeSchema(schema: unknown): Schema {
 	if (!isObject(schema)) {
 		return { type: "object" };
@@ -24,8 +72,14 @@ export function normalizeSchema(schema: unknown): Schema {
 			? `#/components/schemas/${ref.slice("#/definitions/".length)}`
 			: ref;
 
-		return { $ref: normalizedRef as `#/components/schemas/${string}` };
+		const target = normalizedRef as `#/components/schemas/${string}`;
+		return schema.nullable === true
+			? { $ref: target, nullable: true }
+			: { $ref: target };
 	}
+
+	const reduced = withoutNull(schema);
+	if (reduced) return reduced;
 
 	const normalized: Schema = {
 		type:

@@ -154,8 +154,14 @@ Examples:
   api-geno generate -i api.json -o src/api --only Users,Orders
 `,
 	)
-	.requiredOption("-i, --input <source>", "OpenAPI spec — file path or URL")
-	.requiredOption("-o, --output <dir>", "Output directory")
+	.option(
+		"-i, --input <source>",
+		'OpenAPI spec — file path or URL (or "input" in the config file)',
+	)
+	.option(
+		"-o, --output <dir>",
+		'Output directory (or "output" in the config file; default ./generated)',
+	)
 	.option(
 		"--error-style <style>",
 		"Error types to emit: class | shape | both (default: both)",

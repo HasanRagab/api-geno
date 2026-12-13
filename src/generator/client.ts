@@ -3,16 +3,15 @@ import type { Endpoint } from "../models";
 import type { EndpointStats } from "../reporter";
 import { safeMethodName, schemaToTSType } from "./utils";
 
-function getServiceName(tags?: string[]) {
-	if (tags && tags.length > 0) {
-		const tag = tags[0].replace(/[/\\]+/g, " ").replace(/[-_\s]+/g, " ");
-		return `${tag
-			.split(" ")
-			.filter(Boolean)
-			.map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-			.join("")}Service`;
-	}
-	return "ApiService";
+export function getServiceName(tags?: string[]) {
+	// Anything that cannot be part of an identifier separates words
+	const name = (tags?.[0] ?? "")
+		.split(/[^\p{L}\p{N}$]+/u)
+		.filter(Boolean)
+		.map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+		.join("");
+	if (!name) return "ApiService";
+	return `${/^\p{N}/u.test(name) ? "_" : ""}${name}Service`;
 }
 
 function needsRequiredOpts(ep: Endpoint): boolean {
@@ -26,6 +25,7 @@ function buildMethod(
 	usedNames: Set<string>,
 	strictMode: boolean = true,
 	warnings: string[] = [],
+	noZod: boolean = false,
 ): string {
 	const methodName = safeMethodName(ep, usedNames);
 	const method = ep.method.toUpperCase();
@@ -104,8 +104,8 @@ function buildMethod(
 			m.line(`path: \`${pathTemplate}\`,`);
 			m.line(`method: '${lowerMethod}',`);
 			if (names) m.line(`pathParamNames: [${names}],`);
-			if (bodyType) m.line(`bodySchema: ${ep.requestBodyRef}Schema,`);
-			if (ep.queryParamsRef)
+			if (bodyType && !noZod) m.line(`bodySchema: ${ep.requestBodyRef}Schema,`);
+			if (ep.queryParamsRef && !noZod)
 				m.line(`paramsSchema: ${ep.queryParamsRef}Schema,`);
 			if (contentType !== "application/json")
 				m.line(`contentType: '${contentType}',`);
@@ -123,6 +123,7 @@ export function generateClient(
 		splitServices?: boolean;
 		flat?: boolean;
 		strictMode?: boolean;
+		noZod?: boolean;
 	} = {},
 ): { files: Record<string, string>; endpointStats: EndpointStats[] } {
 	const errorStyle = options.errorStyle || "both";
@@ -220,11 +221,15 @@ export function generateClient(
 			if (ep.responseRef) serviceTypeImports.add(ep.responseRef);
 			if (ep.requestBodyRef) {
 				serviceTypeImports.add(ep.requestBodyRef);
-				serviceValidatorImports.add(`${ep.requestBodyRef}Schema`);
+				if (!options.noZod) {
+					serviceValidatorImports.add(`${ep.requestBodyRef}Schema`);
+				}
 			}
 			if (ep.queryParamsRef) {
 				serviceTypeImports.add(ep.queryParamsRef);
-				serviceValidatorImports.add(`${ep.queryParamsRef}Schema`);
+				if (!options.noZod) {
+					serviceValidatorImports.add(`${ep.queryParamsRef}Schema`);
+				}
 			}
 		});
 
@@ -256,6 +261,7 @@ export function generateClient(
 						methodNames,
 						strictMode,
 						epWarnings,
+						options.noZod,
 					);
 					allEndpointStats.push({
 						method: ep.method,

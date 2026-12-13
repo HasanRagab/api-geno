@@ -1,5 +1,12 @@
 export interface Schema {
-	type?: "object" | "number" | "string" | "boolean" | "array" | "integer";
+	type?:
+		| "object"
+		| "number"
+		| "string"
+		| "boolean"
+		| "array"
+		| "integer"
+		| "null";
 	format?: "date-time" | "uri" | "email" | "uuid" | "binary" | "int64" | string;
 
 	properties?: Record<string, Schema>;

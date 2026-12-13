@@ -1,11 +1,25 @@
 import type { Endpoint, OpenAPIModel, Schema } from "../models";
 
 export function schemaToTSType(schema: Schema | undefined): string {
+	const type = nonNullTSType(schema);
+	return schema?.nullable ? `${type} | null` : type;
+}
+
+/** A union needs brackets before `[]` or `&` can apply to all of it. */
+function grouped(type: string, schema: Schema | undefined): string {
+	const isUnion = schema?.nullable || (schema?.enum?.length ?? 0) > 1;
+	return isUnion ? `(${type})` : type;
+}
+
+function nonNullTSType(schema: Schema | undefined): string {
 	if (!schema) return "unknown";
 	if (schema.$ref) return schema.$ref.split("/").pop() || "unknown";
 
 	if (schema.allOf?.length) {
-		return schema.allOf.map(schemaToTSType).join(" & ") || "unknown";
+		return (
+			schema.allOf.map((s) => grouped(schemaToTSType(s), s)).join(" & ") ||
+			"unknown"
+		);
 	}
 	if (schema.oneOf?.length) {
 		return `(${schema.oneOf.map(schemaToTSType).join(" | ")})`;
@@ -19,6 +33,8 @@ export function schemaToTSType(schema: Schema | undefined): string {
 	}
 
 	switch (schema.type) {
+		case "null":
+			return "null";
 		case "string":
 			return "string";
 		case "number":
@@ -28,7 +44,7 @@ export function schemaToTSType(schema: Schema | undefined): string {
 			return "boolean";
 		case "array": {
 			const item = schemaToTSType(schema.items);
-			return `${item}[]`;
+			return `${grouped(item, schema.items)}[]`;
 		}
 		case "object": {
 			if (!schema.properties) return "Record<string, unknown>";
