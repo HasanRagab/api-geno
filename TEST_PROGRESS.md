@@ -308,3 +308,13 @@ Known gaps (documented, not asserted green):
 - Golden snapshots updated; changes limited to `http-adapter.ts` and `openapi.config.ts`.
 - `[AX-003]`: PASS. Assertion changed from source text `fetch(finalUrl` to `config.FETCH` because `fetch` is now injectable; approved by the user on 2026-12-13. The no-axios-import assertion is unchanged.
 - Not supported: upload/download progress, response streaming.
+
+## 2026-12-13: `--dry-run` skip-record bug (no spec test ID)
+
+- Status: PASS. `--dry-run` no longer writes `.api-geno.hash` (`src/cli.ts`).
+- Test: `tests/cli/cli.test.ts`, "generate after a dry run writes the client". Failed before the fix, passes after.
+- `bun test`: 324 pass, 3 skip, 0 fail. `bun run check`: PASS. `bun run lint`: PASS.
+
+## 2026-12-13: skip check ignored `--only` and `--plugin` (no spec test ID)
+
+- Both are now part of the skip hash (`src/cli.ts`). Tests "changing --only regenerates" and "adding --plugin regenerates" in `tests/cli/cli.test.ts` failed before the fix.
