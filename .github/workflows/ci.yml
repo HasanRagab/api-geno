@@ -28,6 +28,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+
       - name: Lint
         run: bun run lint
 
@@ -38,7 +41,7 @@ jobs:
         run: bun run build
 
       - name: Regenerate generated files
-        run: bun dist/cli.js generate -i api.json -o ./generated
+        run: bun dist/cli.js generate -i tests/fixtures/specs/types.yaml -o ./generated
 
       - name: Test
         run: bun test
