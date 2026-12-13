@@ -21,8 +21,33 @@ export type OpenAPIConfig = {
 	API_KEY_NAME?: string;
 	API_KEY_IN?: "header" | "query";
 	ENCODE_PATH?: (path: string) => string;
-	AXIOS_INSTANCE?: unknown;
+	FETCH?: (url: string, init: RequestInit) => Promise<Response>;
+	TIMEOUT?: number;
+	RETRY?: RetryOptions;
+	INTERCEPTORS?: Interceptors;
 };
+
+export interface RetryOptions {
+	limit: number;
+	delay?: (attempt: number) => number;
+	statuses?: number[];
+	methods?: string[];
+}
+
+export interface RequestContext {
+	url: string;
+	init: RequestInit & { headers: Record<string, string> };
+}
+
+export interface Interceptors {
+	request?: (
+		context: RequestContext,
+	) => RequestContext | Promise<RequestContext>;
+	response?: (
+		response: Response,
+		context: RequestContext,
+	) => Response | Promise<Response>;
+}
 
 export function generateConfig(
 	base = "http://localhost:4000",
@@ -44,7 +69,10 @@ export function generateConfig(
 	b.line("API_KEY_NAME: undefined,");
 	b.line("API_KEY_IN: undefined,");
 	b.line("ENCODE_PATH: undefined,");
-	b.line("AXIOS_INSTANCE: undefined,");
+	b.line("FETCH: undefined,");
+	b.line("TIMEOUT: undefined,");
+	b.line("RETRY: undefined,");
+	b.line("INTERCEPTORS: undefined,");
 	b.dedent();
 	b.line("};");
 	return b.toString();
@@ -57,6 +85,35 @@ export function generateConfigTypes(): string {
 	b.line("export interface Headers {");
 	b.indent();
 	b.line("[key: string]: string | Resolver<string>;");
+	b.dedent();
+	b.line("}");
+	b.blank();
+	b.line("export interface RetryOptions {");
+	b.indent();
+	b.line("/** Extra attempts after the first one. */");
+	b.line("limit: number;");
+	b.line("/** Milliseconds to wait before retry number `attempt`. */");
+	b.line("delay?: (attempt: number) => number;");
+	b.line("statuses?: number[];");
+	b.line("methods?: string[];");
+	b.dedent();
+	b.line("}");
+	b.blank();
+	b.line("export interface RequestContext {");
+	b.indent();
+	b.line("url: string;");
+	b.line("init: RequestInit & { headers: Record<string, string> };");
+	b.dedent();
+	b.line("}");
+	b.blank();
+	b.line("export interface Interceptors {");
+	b.indent();
+	b.line(
+		"request?: (context: RequestContext) => RequestContext | Promise<RequestContext>;",
+	);
+	b.line(
+		"response?: (response: Response, context: RequestContext) => Response | Promise<Response>;",
+	);
 	b.dedent();
 	b.line("}");
 	b.blank();
@@ -75,7 +132,10 @@ export function generateConfigTypes(): string {
 	b.line("API_KEY_NAME?: string;");
 	b.line("API_KEY_IN?: 'header' | 'query';");
 	b.line("ENCODE_PATH?: (path: string) => string;");
-	b.line("AXIOS_INSTANCE?: unknown;");
+	b.line("FETCH?: (url: string, init: RequestInit) => Promise<Response>;");
+	b.line("TIMEOUT?: number;");
+	b.line("RETRY?: RetryOptions;");
+	b.line("INTERCEPTORS?: Interceptors;");
 	b.dedent();
 	b.line("};");
 	return b.toString();

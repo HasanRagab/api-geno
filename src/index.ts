@@ -13,7 +13,7 @@ import type { GenerationStats } from "./reporter";
 
 export type GenerateOptions = {
 	errorStyle?: "class" | "shape" | "both";
-	httpAdapter?: "axios" | "fetch";
+	httpAdapter?: "fetch";
 	flat?: boolean;
 	noZod?: boolean;
 	splitServices?: boolean;
@@ -75,10 +75,14 @@ function runPipeline(
 	const rawFiles: Record<string, string> = {
 		...typesFiles,
 		...clientFiles,
-		"http-adapter.ts": generateHttpAdapter(options.httpAdapter ?? "axios"),
+		"http-adapter.ts": generateHttpAdapter(options.httpAdapter ?? "fetch", {
+			errorStyle: options.errorStyle,
+		}),
 		"errors.ts": errorsCode,
 		"openapi.config.ts": configBuilder.toString(),
-		"request-helper.ts": generateCommonHelper(),
+		"request-helper.ts": generateCommonHelper({
+			errorStyle: options.errorStyle,
+		}),
 	};
 
 	if (options.report) {
@@ -100,8 +104,52 @@ function runPipeline(
 		Object.assign(files, rawFiles);
 	}
 
+	const pluginAddedFiles = new Map<string, string>(); // filename -> pluginName
+	const coreFileNames = new Set([
+		"client.ts",
+		"request-helper.ts",
+		"http-adapter.ts",
+		"errors.ts",
+		"types.ts",
+		"openapi.config.ts",
+	]);
+
 	for (const p of plugins) {
+		const beforeContents = new Map(Object.entries(files));
 		p.afterGenerate?.(files, api);
+		for (const [key, content] of Object.entries(files)) {
+			const before = beforeContents.get(key);
+			const baseName = key.split("/").pop() ?? key;
+			if (before === undefined) {
+				// New file emitted by this plugin
+				if (coreFileNames.has(baseName)) {
+					throw new Error(
+						`Plugin "${p.name}" attempts to overwrite core file "${key}"`,
+					);
+				}
+				const existing = pluginAddedFiles.get(key);
+				if (existing) {
+					throw new Error(
+						`Plugin conflict: "${p.name}" and "${existing}" both emit "${key}"`,
+					);
+				}
+				pluginAddedFiles.set(key, p.name);
+			} else if (before !== content) {
+				// Existing file modified by another plugin — conflict
+				const existing = pluginAddedFiles.get(key);
+				if (existing && existing !== p.name) {
+					throw new Error(
+						`Plugin conflict: "${p.name}" modifies "${key}" emitted by "${existing}"`,
+					);
+				}
+				if (coreFileNames.has(baseName)) {
+					throw new Error(
+						`Plugin "${p.name}" attempts to overwrite core file "${key}"`,
+					);
+				}
+				pluginAddedFiles.set(key, p.name);
+			}
+		}
 	}
 
 	const stats: GenerationStats = {
@@ -112,6 +160,21 @@ function runPipeline(
 
 	return { files, stats };
 }
+
+export type { GenerationStats, GeneratorPlugin, OpenAPIModel };
+export {
+	CodeBuilder,
+	generateClient,
+	generateCommonHelper,
+	generateConfig,
+	generateConfigTypes,
+	generateCoverageReport,
+	generateErrors,
+	generateHttpAdapter,
+	generateTypes,
+	parseOpenAPI,
+	parseOpenAPIContent,
+};
 
 export function generateFromOpenAPI(
 	filePath: string,
@@ -125,9 +188,10 @@ export function generateFromOpenAPIContent(
 	content: string,
 	plugins: GeneratorPlugin[] = [],
 	options: GenerateOptions = {},
+	source?: string,
 ): { files: Record<string, string>; stats: GenerationStats } {
 	return runPipeline(
-		parseOpenAPIContent(content),
+		parseOpenAPIContent(content, source),
 		plugins,
 		options,
 		Date.now(),

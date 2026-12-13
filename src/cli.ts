@@ -33,7 +33,7 @@ const ConfigSchema = z
 		input: z.string().optional(),
 		output: z.string().optional(),
 		errorStyle: z.enum(["class", "shape", "both"]).optional(),
-		httpAdapter: z.enum(["axios", "fetch"]).optional(),
+		httpAdapter: z.literal("fetch").optional(),
 		flat: z.boolean().optional(),
 		noZod: z.boolean().optional(),
 		splitServices: z.boolean().optional(),
@@ -160,7 +160,7 @@ Examples:
 		"--error-style <style>",
 		"Error types to emit: class | shape | both (default: both)",
 	)
-	.option("--adapter <adapter>", "HTTP adapter: axios | fetch (default: axios)")
+	.option("--adapter <adapter>", "HTTP adapter: fetch (default: fetch)")
 	.option("--flat", "Emit all files into a single flat directory")
 	.option("--no-zod", "Skip zod validation schemas")
 	.option(
@@ -216,9 +216,12 @@ Examples:
 		const errorStyle: "class" | "shape" | "both" = merged.emitOnlyShapes
 			? "shape"
 			: (merged.errorStyle as string as "class" | "shape" | "both") || "both";
-		const httpAdapter: "axios" | "fetch" = ((merged.adapter as string) ||
-			(merged.httpAdapter as string) ||
-			"axios") as "axios" | "fetch";
+		const configuredAdapter =
+			(merged.adapter as string) || (merged.httpAdapter as string);
+		if (configuredAdapter && configuredAdapter !== "fetch") {
+			throw new Error(`The axios adapter was removed; use "fetch" instead.`);
+		}
+		const httpAdapter: "fetch" = "fetch";
 		const flat = !!merged.flat;
 		// commander's --no-X flags set opts.X = false rather than opts.noX = true
 		const noZod = !!merged.noZod || merged.zod === false;
@@ -323,15 +326,20 @@ Examples:
 			let files: Record<string, string>;
 			let stats: ReturnType<typeof generateFromOpenAPIContent>["stats"];
 			try {
-				({ files, stats } = generateFromOpenAPIContent(content, plugins, {
-					errorStyle,
-					httpAdapter,
-					flat,
-					noZod,
-					splitServices,
-					report: doReport,
-					onlyTags,
-				}));
+				({ files, stats } = generateFromOpenAPIContent(
+					content,
+					plugins,
+					{
+						errorStyle,
+						httpAdapter,
+						flat,
+						noZod,
+						splitServices,
+						report: doReport,
+						onlyTags,
+					},
+					rawInput,
+				));
 				spinner.succeed("Generation complete.");
 			} catch (err) {
 				spinner.fail("Generation failed.");
@@ -702,9 +710,11 @@ program
 		const output = (await ask("  Output directory [src/api]: ")) || "src/api";
 
 		const adapterRaw =
-			(await ask("  HTTP adapter — axios or fetch [axios]: ")) || "axios";
-		const adapter: "axios" | "fetch" =
-			adapterRaw === "fetch" ? "fetch" : "axios";
+			(await ask("  HTTP adapter — fetch [fetch]: ")) || "fetch";
+		if (adapterRaw !== "fetch") {
+			throw new Error(`The axios adapter was removed; use "fetch" instead.`);
+		}
+		const adapter: "fetch" = "fetch";
 
 		const noZodRaw = (await ask("  Disable Zod validation? [n]: ")) || "n";
 		const noZod = noZodRaw.toLowerCase() === "y";

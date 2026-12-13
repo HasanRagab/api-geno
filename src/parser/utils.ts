@@ -195,15 +195,8 @@ export function createQuerySchemaReference(
 		const queryParams = ep.parameters?.filter((p) => p.in === "query") || [];
 		if (queryParams.length === 0) return;
 
-		const pathParams = ep.parameters?.filter((p) => p.in === "path") || [];
 		const properties: Record<string, Schema> = {};
 		const required: string[] = [];
-
-		// Client `params` includes path + query; QueryParams Zod schemas are .strict().
-		pathParams.forEach((param) => {
-			properties[param.name] = param.schema;
-			if (param.required) required.push(param.name);
-		});
 
 		queryParams.forEach((param) => {
 			properties[param.name] = param.schema;

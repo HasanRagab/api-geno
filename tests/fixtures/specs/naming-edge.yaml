@@ -1,0 +1,54 @@
+openapi: "3.0.3"
+info:
+  title: Naming Edge API
+  version: "1.0.0"
+servers:
+  - url: "http://localhost:4000"
+paths:
+  /users:
+    get:
+      operationId: getUser
+      responses:
+        "200":
+          description: OK
+  /users/{id}:
+    get:
+      operationId: getUser
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+  /delete:
+    get:
+      operationId: delete
+      responses:
+        "200":
+          description: OK
+  /class:
+    get:
+      operationId: class
+      responses:
+        "200":
+          description: OK
+  /new:
+    get:
+      operationId: new
+      responses:
+        "200":
+          description: OK
+  /a-very-long-path-name-that-exceeds-typical-length-limits-and-should-still-work-fine:
+    get:
+      operationId: getLongPath
+      responses:
+        "200":
+          description: OK
+  /no-operation-id:
+    get:
+      responses:
+        "200":
+          description: OK

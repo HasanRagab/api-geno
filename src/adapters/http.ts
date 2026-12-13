@@ -1,4 +1,6 @@
-import axios, { type AxiosError } from "axios";
+import { http } from "../http";
+import { HttpError } from "../http/errors";
+import type { Method } from "../http/types";
 
 export interface HttpRequestOptions {
 	method?: string;
@@ -10,23 +12,17 @@ export interface HttpAdapter {
 	request: <T>(url: string, options: HttpRequestOptions) => Promise<T>;
 }
 
-export const axiosAdapter: HttpAdapter = {
-	async request(url, options) {
-		try {
-			const response = await axios({
-				url,
-				method: options.method || "GET",
-				headers: options.headers,
-				data: options.body,
-			});
-			return response.data;
-		} catch (error: unknown) {
-			const axiosErr = error as AxiosError;
-			throw new Error(
-				`HTTP ${axiosErr.response?.status}: ${axiosErr.response?.statusText || axiosErr.message}`,
-			);
-		}
+export const nativeAdapter: HttpAdapter = {
+	async request<T>(url: string, options: HttpRequestOptions): Promise<T> {
+		const res = await http<T>({
+			url,
+			method: (options.method?.toUpperCase() as Method | undefined) ?? "GET",
+			headers: options.headers,
+			data: options.body,
+		});
+		return res.data;
 	},
 };
 
-export const httpAdapter: HttpAdapter = axiosAdapter;
+export const httpAdapter: HttpAdapter = nativeAdapter;
+export { HttpError };

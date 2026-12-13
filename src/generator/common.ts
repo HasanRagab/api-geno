@@ -1,17 +1,28 @@
 import { CodeBuilder } from "../codegen/builder";
 
-export function generateCommonHelper(): string {
+export function generateCommonHelper(
+	options: { errorStyle?: "class" | "shape" | "both" } = {},
+): string {
+	const errorStyle = options.errorStyle || "both";
+	const isShapeMode = errorStyle === "shape";
+	const errorTypeName = isShapeMode ? "AppErrorShape" : "AppError";
+
 	const b = new CodeBuilder();
 	b.import(["Result"], "neverthrow");
 	b.import(["err", "ok"], "neverthrow");
 	b.importType([{ name: "z" }], "zod");
-	b.import(["httpAdapter"], "./http-adapter");
-	b.importType(["OpenAPIConfig"], "./openapi.config");
-	b.import(["ValidationError", "HttpError", "formatError"], "./errors");
-	b.importType(["AppError"], "./errors");
+	b.import(["httpAdapter"], "./http-adapter.js");
+	b.importType(["OpenAPIConfig"], "./openapi.config.js");
+	if (isShapeMode) {
+		b.import(["formatError", "createValidationError"], "./errors.js");
+		b.importType(["AppErrorShape", "ValidationErrorShape"], "./errors.js");
+	} else {
+		b.import(["ValidationError", "formatError"], "./errors.js");
+		b.importType(["AppError"], "./errors.js");
+	}
 	b.blank();
 
-	// --- buildUrl helper ---
+	// --- buildUrl helper (throws on a missing path param) ---
 	b.function(
 		"buildUrl",
 		{
@@ -24,13 +35,18 @@ export function generateCommonHelper(): string {
 				"@param path - URL path with {id} placeholders",
 				"@param pathParams - Object with path parameter values",
 				"@returns URL with replaced path parameters",
+				"@throws if a placeholder has no value",
 			]);
 			f.blank();
-			f.if("!pathParams", (b) => b.return("path"));
-			f.blank();
-			f.return(
-				"path.replace(/\\{([^}]+)\\}/g, (_, key) => encodeURIComponent(String(pathParams[key])))",
+			f.line("return path.replace(/\\{([^}]+)\\}/g, (_, key: string) => {");
+			f.indent();
+			f.const("value", "pathParams?.[key]");
+			f.if("value === undefined || value === null", (i) =>
+				i.line("throw new Error('Missing path parameter: ' + key);"),
 			);
+			f.return("encodeURIComponent(String(value))");
+			f.dedent();
+			f.line("});");
 		},
 	);
 	b.blank();
@@ -41,7 +57,7 @@ export function generateCommonHelper(): string {
 		{
 			params:
 				"schema: z.ZodType<unknown> | undefined, data: unknown, mode: 'strict' | 'warn' | 'none' = 'strict'",
-			returns: "Result<void, AppError>",
+			returns: `Result<void, ${errorTypeName}>`,
 		},
 		(f) => {
 			f.if(
@@ -61,7 +77,11 @@ export function generateCommonHelper(): string {
 						);
 						inner.return("ok(undefined)");
 					});
-					c.return("err(new ValidationError(formatError(error)))");
+					if (isShapeMode) {
+						c.return("err(createValidationError(formatError(error)))");
+					} else {
+						c.return("err(new ValidationError(formatError(error)))");
+					}
 				},
 			);
 		},
@@ -101,7 +121,8 @@ export function generateCommonHelper(): string {
 				b.indent();
 				b.ifChain([
 					{
-						condition: "value instanceof FileList",
+						condition:
+							"typeof FileList !== 'undefined' && value instanceof FileList",
 						body: (b) =>
 							b.line(
 								"for (let i = 0; i < value.length; i++) formData.append(key, value[i])",
@@ -110,7 +131,13 @@ export function generateCommonHelper(): string {
 					{
 						condition: "Array.isArray(value)",
 						body: (b) =>
-							b.line("value.forEach((v) => { formData.append(key, v); })"),
+							b.line(
+								"value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })",
+							),
+					},
+					{
+						condition: "value instanceof Blob",
+						body: (b) => b.line("formData.append(key, value)"),
 					},
 					{
 						condition: "value !== undefined",
@@ -166,18 +193,79 @@ export function generateCommonHelper(): string {
 	b.line("body?: unknown;");
 	b.line("headers?: Record<string, string>;");
 	b.line("cookies?: Record<string, string>;");
+	b.line("signal?: AbortSignal;");
 	b.line("contentType?: string;");
 	b.line("validationMode?: 'strict' | 'warn' | 'none';");
 	b.dedent();
 	b.line("};");
 	b.blank();
 
-	b.line("export async function request<T>(");
+	// --- CallOpts / RequiredCallOpts / CallDescriptor ---
+	b.line("export interface CallOpts<P = never, B = never> {");
+	b.indent();
+	b.line("params?: P;");
+	b.line("body?: B;");
+	b.line("headers?: Record<string, string>;");
+	b.line("cookies?: Record<string, string>;");
+	b.line("signal?: AbortSignal;");
+	b.line("validationMode?: 'strict' | 'warn' | 'none';");
+	b.dedent();
+	b.line("}");
+	b.blank();
+
+	b.docComment([
+		"Used when path params are required, so opts itself is required too.",
+	]);
+	b.line(
+		"export type RequiredCallOpts<P, B = never> = CallOpts<P, B> & { params: P };",
+	);
+	b.blank();
+
+	b.line("export type CallDescriptor = Pick<");
+	b.indent();
+	b.line("RequestOpts,");
+	b.line(
+		"'path' | 'method' | 'bodySchema' | 'paramsSchema' | 'contentType' | 'signal' | 'validationMode'",
+	);
+	b.dedent();
+	b.line("> & { pathParamNames?: string[] };");
+	b.blank();
+
+	// --- splitParams helper ---
+	b.function(
+		"splitParams",
+		{
+			params: "params: unknown, pathParamNames: string[] = []",
+		},
+		(f) => {
+			f.if("!params || typeof params !== 'object'", (i) => i.return("{}"));
+			f.const("names", "new Set(pathParamNames)");
+			f.const("pathParams", "{} as Record<string, unknown>");
+			f.const("queryParams", "{} as Record<string, unknown>");
+			f.forOf("[k, v]", "Object.entries(params)", (i) => {
+				i.line("(names.has(k) ? pathParams : queryParams)[k] = v;");
+			});
+			f.line("return {");
+			f.indent();
+			f.line(
+				"pathParams: Object.keys(pathParams).length > 0 ? pathParams : undefined,",
+			);
+			f.line(
+				"queryParams: Object.keys(queryParams).length > 0 ? queryParams : undefined,",
+			);
+			f.dedent();
+			f.line("};");
+		},
+	);
+	b.blank();
+
+	// --- request() ---
+	b.line(`export async function request<T>(`);
 	b.indent();
 	b.line("options: RequestOpts,");
 	b.line("config: OpenAPIConfig");
 	b.dedent();
-	b.line("): Promise<Result<T, AppError>> {");
+	b.line(`): Promise<Result<T, ${errorTypeName}>> {`);
 
 	b.indent();
 	b.line("const {");
@@ -191,23 +279,24 @@ export function generateCommonHelper(): string {
 	b.line("body,");
 	b.line("headers = {},");
 	b.line("cookies = {},");
+	b.line("signal,");
 	b.line("contentType = 'application/json',");
 	b.line("validationMode = 'strict'");
 	b.dedent();
 	b.line("} = options;");
 	b.blank();
 
+	// paramsSchema is generated from the query params type, so validate those
 	b.const(
-		"paramsTarget",
-		"pathParams && Object.keys(pathParams).length > 0 ? pathParams : queryParams",
+		"paramsValidation",
+		"validateData(paramsSchema, queryParams, validationMode)",
 	);
-	b.const("paramsValidation", "validateData(paramsSchema, paramsTarget)");
 	b.if("paramsValidation.isErr()", (b) =>
 		b.return("err(paramsValidation.error)"),
 	);
 	b.blank();
 
-	b.const("bodyValidation", "validateData(bodySchema, body)");
+	b.const("bodyValidation", "validateData(bodySchema, body, validationMode)");
 	b.if("bodyValidation.isErr()", (b) => b.return("err(bodyValidation.error)"));
 	b.blank();
 
@@ -223,20 +312,27 @@ export function generateCommonHelper(): string {
 		"message",
 		"_error instanceof Error ? _error.message : String(_error)",
 	);
-	b.return("err(new ValidationError(message))");
+	if (isShapeMode) {
+		b.return("err(createValidationError(message))");
+	} else {
+		b.return("err(new ValidationError(message))");
+	}
 	b.dedent();
 	b.line("}");
 	b.blank();
 
+	// Array query params are appended one by one instead of joined as "a,b"
 	b.line("// Append query params to URL");
-	b.const(
-		"sanitizedQueryParams",
-		"Object.fromEntries(Object.entries(queryParams).filter(([_, value]) => value !== undefined && value !== null))",
-	);
-	b.const(
-		"queryStr",
-		"new URLSearchParams(sanitizedQueryParams as Record<string, string>).toString()",
-	);
+	b.const("searchParams", "new URLSearchParams()");
+	b.forOf("[key, value]", "Object.entries(queryParams)", (loop) => {
+		loop.if("value === undefined || value === null", (i) =>
+			i.line("continue;"),
+		);
+		loop.forOf("item", "Array.isArray(value) ? value : [value]", (i) =>
+			i.line("searchParams.append(key, String(item));"),
+		);
+	});
+	b.const("queryStr", "searchParams.toString()");
 	b.if("queryStr", (b) => b.assign("url", "`${url}?${queryStr}`"));
 	b.blank();
 
@@ -252,6 +348,7 @@ export function generateCommonHelper(): string {
 	b.line("method,");
 	b.line("headers: finalHeaders,");
 	b.line("body: serializedBody,");
+	b.line("signal,");
 	b.dedent();
 	b.line("}, config);");
 	b.dedent();
@@ -275,18 +372,43 @@ export function generateCommonHelper(): string {
 		"base: Pick<RequestOpts, 'path' | 'method'> & Partial<Omit<RequestOpts, 'path' | 'method'>>,",
 	);
 	b.line(
-		"opts?: { headers?: Record<string, string>; cookies?: Record<string, string> },",
+		"opts?: { headers?: Record<string, string>; cookies?: Record<string, string>; signal?: AbortSignal; validationMode?: 'strict' | 'warn' | 'none' },",
 	);
 	b.dedent();
 	b.line("): RequestOpts {");
 	b.indent();
-	b.const("{ headers, cookies }", "opts || {}");
+	b.const("{ headers, cookies, signal, validationMode }", "opts || {}");
 	b.return(
-		"{ ...(base), ...(headers && Object.keys(headers).length > 0 ? { headers } : {}), ...(cookies && Object.keys(cookies).length > 0 ? { cookies } : {}) }",
+		"{ ...(base), ...(headers && Object.keys(headers).length > 0 ? { headers } : {}), ...(cookies && Object.keys(cookies).length > 0 ? { cookies } : {}), ...(signal ? { signal } : {}), ...(validationMode ? { validationMode } : {}) }",
 	);
 	b.dedent();
 	b.line("}");
 	b.blank();
+
+	// --- call(): the single entry point used by every generated service method ---
+	b.line(`protected call<T>(`);
+	b.indent();
+	b.line("{ pathParamNames, ...descriptor }: CallDescriptor,");
+	b.line("opts?: CallOpts<unknown, unknown>,");
+	b.dedent();
+	b.line(`): Promise<Result<T, ${errorTypeName}>> {`);
+	b.indent();
+	b.const(
+		"{ pathParams, queryParams }",
+		"splitParams(opts?.params, pathParamNames)",
+	);
+	b.line("return this.request<T>(");
+	b.indent();
+	b.line(
+		"this.mergeRequestOpts({ ...descriptor, pathParams, queryParams, body: opts?.body }, opts),",
+	);
+	b.dedent();
+	b.line(");");
+	b.dedent();
+	b.line("}");
+	b.blank();
+
+	// Kept so previously generated services keep working. Remove once everyone regenerates.
 	b.line("protected async createMethod<_T>(");
 	b.indent();
 	b.line("config: {");

@@ -1,0 +1,23 @@
+openapi: "3.0.3"
+info:
+  title: API Key Query Auth API
+  version: "1.0.0"
+servers:
+  - url: "http://localhost:4000"
+security:
+  - apiKeyQuery: []
+paths:
+  /me:
+    get:
+      operationId: getMe
+      security:
+        - apiKeyQuery: []
+      responses:
+        "200":
+          description: OK
+components:
+  securitySchemes:
+    apiKeyQuery:
+      type: apiKey
+      name: api_key
+      in: query
