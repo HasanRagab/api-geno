@@ -10,7 +10,9 @@
 **Added**
 
 - YAML OpenAPI specs are accepted alongside JSON.
+- Generated clients support a custom `FETCH`, `TIMEOUT`, `RETRY` and request/response `INTERCEPTORS` in `openapi.config`.
 
 **Fixed**
 
+- Error responses with a non-JSON, non-text content type now return an error instead of `ok(blob)`.
 - Generated relative imports include `.js` extensions, so output compiles under `moduleResolution: nodenext`.

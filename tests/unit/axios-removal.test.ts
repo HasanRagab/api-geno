@@ -44,7 +44,7 @@ describe("M3 fetch-only runtime", () => {
 	test("[AX-003] generated output does not require axios to compile", () => {
 		const { files } = generateFromOpenAPIContent(minimalSpec);
 
-		expect(files["http-adapter.ts"]).toContain("fetch(finalUrl");
+		expect(files["http-adapter.ts"]).toContain("config.FETCH");
 		expect(files["http-adapter.ts"]).not.toContain("from 'axios'");
 	});
 

@@ -110,6 +110,32 @@ OpenAPI.TOKEN = () => localStorage.getItem('token');
 client.updateConfig({ BASE: 'https://api.staging.example.com' });
 ```
 
+### Transport: custom fetch, timeout, retry, interceptors
+
+```ts
+// Custom transport (proxy, logging, test double)
+OpenAPI.FETCH = (url, init) => fetch(url, init);
+
+// Milliseconds per attempt, including reading the body
+OpenAPI.TIMEOUT = 10_000;
+
+// Off unless set. Retries network errors, timeouts and 408/429/500/502/503/504
+// for GET, HEAD, OPTIONS, PUT and DELETE. POST and PATCH are not retried
+// unless you list them in `methods`.
+OpenAPI.RETRY = { limit: 2, delay: (attempt) => attempt * 500 };
+
+// Refresh a token and replay the request once
+OpenAPI.INTERCEPTORS = {
+  response: async (response, { url, init }) => {
+    if (response.status !== 401) return response;
+    init.headers.Authorization = `Bearer ${await refreshToken()}`;
+    return fetch(url, init);
+  },
+};
+```
+
+A replay inside an interceptor calls whatever function you use there, so call your own `FETCH` if you set one. Upload/download progress and response streaming are not supported.
+
 ---
 
 ## CLI reference

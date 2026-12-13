@@ -299,3 +299,12 @@ Known gaps (documented, not asserted green):
 - README updated (axios removal, YAML, requirements); `clean` removes `dist`; `engines.node` is `>=20`; changeset `remove-axios-add-yaml.md` (minor) added, version not yet bumped.
 - `bun test`: PASS 309, SKIPPED 3 (RQ-004..006), FAIL 0. `bun run check`: PASS. `bun run build`: PASS. `bun run lint`: PASS (one unexplained failure right after a build, not reproduced in 4 later runs).
 - Packed tarball in a fresh ESM project (Node 26): generate, `tsc` under NodeNext and runtime import PASS. Node 20 and CI: NOT RUN.
+
+## 11. Transport options in generated clients (2026-12-13)
+
+- Resolves D2: replacement for `AXIOS_INSTANCE` is `OpenAPI.FETCH`, plus `TIMEOUT`, `RETRY`, `INTERCEPTORS`.
+- `tests/runtime/generated-transport.test.ts`: `[AX-005]`, `[TR-001..TR-012]`, 14 PASS.
+- Fixed: non-JSON error responses returned `ok(blob)`.
+- Golden snapshots updated; changes limited to `http-adapter.ts` and `openapi.config.ts`.
+- `[AX-003]`: PASS. Assertion changed from source text `fetch(finalUrl` to `config.FETCH` because `fetch` is now injectable; approved by the user on 2026-12-13. The no-axios-import assertion is unchanged.
+- Not supported: upload/download progress, response streaming.

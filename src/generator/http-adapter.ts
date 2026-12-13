@@ -44,6 +44,12 @@ export function generateHttpAdapter(
 
 	b.blank();
 
+	b.line(
+		"type RequestContext = Parameters<NonNullable<NonNullable<OpenAPIConfig['INTERCEPTORS']>['request']>>[0];",
+	);
+
+	b.blank();
+
 	// ── resolveValue helper ──────────────────────────────────────
 	b.function(
 		"resolveValue",
@@ -192,91 +198,123 @@ export function generateHttpAdapter(
 
 	b.blank();
 
-	// ── httpAdapter export ───────────────────────────────────────
-	b.line("export const httpAdapter: HttpAdapter = {");
-	b.indent();
-	b.method(
-		"request",
-		{
-			async: true,
-			params: "url: string, options: RequestOptions, config: OpenAPIConfig",
-		},
-		(m) => {
-			m.tryCatch(
-				(tryBody) => {
-					tryBody.const(
-						"{ finalUrl, finalHeaders }",
-						"await prepareRequest(url, options, config)",
-					);
-					tryBody.const(
-						"isFormData",
-						"typeof FormData !== 'undefined' && options.body instanceof FormData",
-					);
-					tryBody.const(
-						"headers",
-						"isFormData ? (() => { const h = { ...finalHeaders }; delete h['Content-Type']; return h; })() : finalHeaders",
-					);
-					tryBody.blank();
+	// ── transport: retry, timeout, interceptors ──────────────────
+	const httpError = (args: string) => `err(${httpErrorFactory}(${args}))`;
+	const transport = `const RETRY_STATUSES = [408, 429, 500, 502, 503, 504];
+// POST and PATCH are left out: repeating them can duplicate side effects.
+const RETRY_METHODS = ['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE'];
 
-					tryBody.line("const response = await fetch(finalUrl,");
-					tryBody.indent();
-					tryBody.object({
-						method: "options.method || 'GET'",
-						headers: "headers",
-						body: "options.body as BodyInit | undefined",
-						signal: "options.signal",
-						credentials:
-							"config.WITH_CREDENTIALS ? config.CREDENTIALS : 'omit'",
-					});
-					tryBody.dedent();
-					tryBody.line(");");
+// Resolves early when the caller aborts, so a long backoff never outlives it.
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done);
+  });
+}
 
-					tryBody.const("responseForBlob", "response.clone()");
-					tryBody.const("text", "await response.text()");
-					tryBody.const(
-						"contentType",
-						"(response.headers.get('content-type') || '').toLowerCase()",
-					);
-					tryBody.const(
-						"body",
-						"text ? (/(application\\/json|\\+json|\\/json)/i.test(contentType) ? safeParseJson(text) : text) : undefined",
-					);
-					tryBody.if(
-						"contentType && !/application\\/json|\\+json|\\/json|text\\//i.test(contentType)",
-						(b) => {
-							b.const("blob", "await responseForBlob.blob()");
-							b.return("ok(blob)");
-						},
-					);
-					tryBody.if(
-						"text && /application\\/json|\\+json|\\/json/i.test(contentType) && body === undefined",
-						(b) =>
-							b.return(
-								`err(${httpErrorFactory === "new HttpError" ? `new HttpError(response.status, 'Failed to parse response JSON', null)` : `createHttpError(response.status, 'Failed to parse response JSON', null)`})`,
-							),
-					);
-					tryBody.if("!response.ok", (b) =>
-						b.return(
-							`err(${httpErrorFactory === "new HttpError" ? `new HttpError(response.status, response.statusText, body)` : `createHttpError(response.status, response.statusText, body)`})`,
-						),
-					);
-					tryBody.return("ok(body)");
-				},
-				"error: unknown",
-				(catchBody) => {
-					catchBody.const(
-						"message",
-						"error instanceof Error ? error.message : 'Network Error'",
-					);
-					catchBody.return(
-						`err(${httpErrorFactory === "new HttpError" ? "new HttpError(0, message, null)" : "createHttpError(0, message, null)"})`,
-					);
-				},
-			);
-		},
-	);
-	b.dedent();
-	b.line("};");
+// One attempt: interceptors, fetch and body read, all under the same timeout.
+async function send(url: string, options: RequestOptions, config: OpenAPIConfig) {
+  const { finalUrl, finalHeaders } = await prepareRequest(url, options, config);
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (isFormData) delete finalHeaders['Content-Type'];
+
+  let context: RequestContext = {
+    url: finalUrl,
+    init: {
+      method: options.method || 'GET',
+      headers: finalHeaders,
+      body: options.body as BodyInit | null | undefined,
+      signal: options.signal ?? null,
+      credentials: config.WITH_CREDENTIALS ? config.CREDENTIALS : 'omit',
+    } as RequestContext['init'],
+  };
+
+  const controller = new AbortController();
+  const abort = () => controller.abort(options.signal?.reason);
+  if (options.signal?.aborted) abort();
+  options.signal?.addEventListener('abort', abort);
+  let timedOut = false;
+  const timer = config.TIMEOUT
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, config.TIMEOUT)
+    : undefined;
+
+  try {
+    context.init.signal = controller.signal;
+    if (config.INTERCEPTORS?.request) {
+      context = await config.INTERCEPTORS.request(context);
+    }
+    const doFetch = config.FETCH ?? ((input: string, init: RequestInit) => fetch(input, init));
+    let response = await doFetch(context.url, context.init);
+    if (config.INTERCEPTORS?.response) {
+      response = await config.INTERCEPTORS.response(response, context);
+    }
+    const responseForBlob = response.clone();
+    const text = await response.text();
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    const isBinary = contentType !== '' && !/application\\/json|\\+json|\\/json|text\\//i.test(contentType);
+    const blob = isBinary ? await responseForBlob.blob() : undefined;
+    return { response, text, contentType, blob };
+  } catch (error: unknown) {
+    if (timedOut) throw new Error(\`Request timed out after \${config.TIMEOUT} ms\`);
+    throw error;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    options.signal?.removeEventListener('abort', abort);
+  }
+}`;
+	// The template above escapes backslashes and backticks for this file only.
+	for (const line of transport.split("\n")) {
+		b.line(line);
+	}
+	b.blank();
+
+	const request = `export const httpAdapter: HttpAdapter = {
+  async request<T>(url: string, options: RequestOptions, config: OpenAPIConfig): Promise<Result<T, ${appErrorType}>> {
+    const retry = config.RETRY;
+    const method = (options.method || 'GET').toUpperCase();
+    const limit = retry && (retry.methods ?? RETRY_METHODS).includes(method) ? retry.limit : 0;
+
+    for (let attempt = 1; ; attempt++) {
+      const canRetry = attempt <= limit;
+      const backoff = () => wait(retry?.delay ? retry.delay(attempt) : 300 * 2 ** (attempt - 1), options.signal);
+      try {
+        const { response, text, contentType, blob } = await send(url, options, config);
+        if (canRetry && (retry?.statuses ?? RETRY_STATUSES).includes(response.status)) {
+          await backoff();
+          if (!options.signal?.aborted) continue;
+        }
+        const isJson = /application\\/json|\\+json|\\/json/i.test(contentType);
+        const body = text ? (isJson ? safeParseJson(text) : text) : undefined;
+        if (blob !== undefined && response.ok) return ok(blob as T);
+        if (text && isJson && body === undefined) {
+          return ${httpError("response.status, 'Failed to parse response JSON', null")};
+        }
+        if (!response.ok) {
+          return ${httpError("response.status, response.statusText, blob ?? body")};
+        }
+        return ok(body as T);
+      } catch (error: unknown) {
+        if (canRetry && !options.signal?.aborted) {
+          await backoff();
+          if (!options.signal?.aborted) continue;
+        }
+        const message = error instanceof Error ? error.message : 'Network Error';
+        return ${httpError("0, message, null")};
+      }
+    }
+  },
+};`;
+	for (const line of request.split("\n")) {
+		b.line(line);
+	}
 
 	return b.toString();
 }
