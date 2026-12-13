@@ -1,0 +1,59 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Scalars API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4000"
+    }
+  ],
+  "paths": {
+    "/items": {
+      "get": {
+        "operationId": "listItems",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "flag",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no",
+                "on",
+                "off",
+                "y",
+                "n"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Example": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "string",
+            "default": "2024-01-01"
+          },
+          "code": {
+            "type": "string",
+            "example": "00123"
+          }
+        }
+      }
+    }
+  }
+}

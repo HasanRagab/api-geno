@@ -1,0 +1,61 @@
+openapi: "3.0.3"
+info:
+  title: Bodies API
+  version: "1.0.0"
+servers:
+  - url: "http://localhost:4000"
+paths:
+  /json:
+    post:
+      operationId: postJson
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: OK
+  /form:
+    post:
+      operationId: postForm
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: OK
+  /multipart:
+    post:
+      operationId: postMultipart
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                description:
+                  type: string
+      responses:
+        "200":
+          description: OK
+  /nobody:
+    post:
+      operationId: postNoBody
+      responses:
+        "200":
+          description: OK

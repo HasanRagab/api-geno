@@ -1,0 +1,10 @@
+openapi: "3.0.3"
+info:
+  title: Pollution
+  version: "1.0.0"
+paths: {}
+__proto__:
+  polluted: true
+constructor:
+  prototype:
+    polluted: true

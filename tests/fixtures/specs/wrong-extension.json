@@ -1,0 +1,6 @@
+openapi: "3.0.3"
+info:
+  title: Wrong Extension
+  version: "1.0.0"
+# a YAML comment - not valid JSON
+paths: {}

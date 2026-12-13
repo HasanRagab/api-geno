@@ -1,0 +1,76 @@
+openapi: "3.0.3"
+info:
+  title: Responses API
+  version: "1.0.0"
+servers:
+  - url: "http://localhost:4000"
+paths:
+  /json:
+    get:
+      operationId: getJson
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+  /text:
+    get:
+      operationId: getText
+      responses:
+        "200":
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: string
+  /pdf:
+    get:
+      operationId: getPdf
+      responses:
+        "200":
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /no-content:
+    delete:
+      operationId: deleteItem
+      responses:
+        "204":
+          description: No content
+  /multi-2xx:
+    get:
+      operationId: getMulti
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+  /error:
+    get:
+      operationId: getError
+      responses:
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
