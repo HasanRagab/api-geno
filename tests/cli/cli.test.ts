@@ -26,6 +26,64 @@ function runCli(...args: string[]) {
 	return spawnSync(["bun", "run", "./src/cli.ts", ...args]);
 }
 
+describe("CLI: --dry-run leaves no skip record", () => {
+	test("generate after a dry run writes the client", () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "api-geno-dry-"));
+		const specPath = path.join(dir, "spec.json");
+		const outDir = path.join(dir, "out");
+		fs.writeFileSync(specPath, miniSpec());
+		try {
+			runCli("generate", "-i", specPath, "-o", outDir, "--dry-run");
+			runCli("generate", "-i", specPath, "-o", outDir);
+			expect(fs.existsSync(path.join(outDir, "client.ts"))).toBe(true);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("CLI: changed filters and plugins regenerate", () => {
+	const spec = miniSpec({
+		"/users": {
+			get: {
+				operationId: "listUsers",
+				tags: ["Users"],
+				responses: { "200": { description: "OK" } },
+			},
+		},
+		"/pets": {
+			get: {
+				operationId: "listPets",
+				tags: ["Pets"],
+				responses: { "200": { description: "OK" } },
+			},
+		},
+	});
+
+	function regenerate(extra: string[], expectedFile: string) {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "api-geno-skip-"));
+		const specPath = path.join(dir, "spec.json");
+		const outDir = path.join(dir, "out");
+		fs.writeFileSync(specPath, spec);
+		try {
+			const base = ["generate", "-i", specPath, "-o", outDir];
+			runCli(...base, "--only", "Users");
+			runCli(...base, ...extra);
+			expect(fs.existsSync(path.join(outDir, expectedFile))).toBe(true);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
+	test("changing --only regenerates", () => {
+		regenerate(["--only", "Pets"], "services/PetsService.ts");
+	});
+
+	test("adding --plugin regenerates", () => {
+		regenerate(["--only", "Users", "--plugin", "react-query"], "hooks.ts");
+	});
+});
+
 describe("[CL-009] CLI: --plugin react-query flag generates hooks.ts", () => {
 	test("--plugin react-query CLI flag generates hooks.ts", () => {
 		const specPath = path.join(process.cwd(), "test", "ux_plugin_spec.json");

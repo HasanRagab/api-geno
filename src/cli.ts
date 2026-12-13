@@ -303,6 +303,8 @@ Examples:
 							noZod,
 							splitServices,
 							doReport,
+							onlyTags,
+							plugins: plugins.map((p) => p.name),
 						}),
 				)
 				.digest("hex");
@@ -360,11 +362,6 @@ Examples:
 
 			if (dryRun) {
 				printDryRunSummary(files);
-				writeHashFile(hashPath, hash, {
-					adapter: httpAdapter,
-					endpoints: 0,
-					outputDir,
-				});
 				printGenerationReport(stats);
 				return;
 			}
