@@ -13,6 +13,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # Git hooks are for developer machines; the changesets action pushes from CI.
+      LEFTHOOK: 0
     steps:
       - uses: actions/checkout@v4
 
