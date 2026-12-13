@@ -11,7 +11,7 @@ npx api-geno generate -i https://api.example.com/openapi.json -o src/api
 
 ## Features
 
-- **File or URL input** — pass a local JSON or YAML file, or a remote spec URL
+- **File or URL input** — pass a local JSON or YAML file, or a remote spec URL. Supports OpenAPI 3.x and Swagger 2.0
 - **Fetch only** — generated code uses the platform `fetch`; no HTTP client dependency
 - **Zod validation** — request bodies and query params are validated at runtime (disable with `--no-zod`)
 - **neverthrow Results** — every service method returns `Result<T, AppError>` instead of throwing
@@ -67,6 +67,7 @@ npx api-geno generate -i openapi.json -o src/api --watch
 
 ```
 src/api/
+├── .api-geno.hash      # used to skip unchanged runs
 ├── client.ts           # ApiClient — holds all service instances
 ├── services/
 │   ├── UsersService.ts
@@ -86,7 +87,7 @@ import { OpenAPI } from './src/api/openapi.config.js';
 
 const client = new ApiClient(OpenAPI);
 
-const result = await client.users.getUser({ params: { id: '42' } });
+const result = await client.usersService.getUser({ params: { id: '42' } });
 
 if (result.isOk()) {
   console.log(result.value);
@@ -94,6 +95,8 @@ if (result.isOk()) {
   console.error(result.error.message);
 }
 ```
+
+Each tag becomes a property named `<tag>Service`; endpoints without a tag land in `apiService`. Methods are named after `operationId` and take `{ params, body, headers, signal }`.
 
 ### Configuring auth and base URL
 
@@ -140,47 +143,59 @@ A replay inside an interceptor calls whatever function you use there, so call yo
 
 ## CLI reference
 
+| Command | Description |
+|---|---|
+| `generate` | Generate the client |
+| `validate -i <source>` | Report missing or duplicate `operationId`s, untyped responses and untagged endpoints. JSON specs only |
+| `status [-o <dir>]` | Show the last generation recorded in an output directory (default `./generated`) |
+| `init` | Interactively create `api-geno.config.json` |
+
+### `generate`
+
 ```
 api-geno generate -i <source> -o <dir> [options]
 ```
 
 | Flag | Default | Description |
 |---|---|---|
-| `-i, --input <source>` | — | **Required.** File path or URL to OpenAPI 3.x spec (JSON or YAML) |
+| `-i, --input <source>` | — | **Required.** File path or URL to an OpenAPI 3.x or Swagger 2.0 spec (JSON or YAML) |
 | `-o, --output <dir>` | — | **Required.** Output directory |
 | `--adapter <adapter>` | `fetch` | HTTP adapter; only `fetch` is supported |
 | `--error-style <style>` | `both` | Error types: `class`, `shape`, or `both` |
 | `--no-zod` | — | Skip Zod schema generation |
 | `--no-split-services` | — | Emit one `ApiService` instead of per-tag classes |
 | `--flat` | — | Write all files into a single directory (no `services/` subfolder) |
+| `--only <tags>` | all | Generate services for these tags only, comma-separated |
+| `--plugin <names>` | — | Enable built-in plugins, comma-separated. Only `react-query` exists (see [Known issues](#known-issues)) |
 | `--format` | — | Format output with biome or prettier after writing |
 | `--report` | — | Write `coverage-report.md` to the output directory |
-| `-f, --force` | — | Regenerate even when inputs and options are unchanged |
-| `--dry-run` | — | Print generated files to stdout instead of writing them |
-| `-w, --watch` | — | Re-generate on file change; poll every 5s for URL inputs |
+| `--verbose` | — | Print per-endpoint details |
+| `-f, --force` | — | Regenerate even when nothing changed |
+| `--dry-run` | — | Print a summary of the files instead of writing them |
+| `-w, --watch` | — | Re-generate on file change, or poll a URL |
+| `--poll-interval <ms>` | `5000` | Polling interval for URL inputs |
 
 ---
 
 ## Config file
 
-Create `api-geno.config.json` in your project root to avoid repeating flags. CLI flags take precedence over config file values.
+`api-geno.config.json` in the current directory supplies defaults. CLI flags take precedence. `-i` and `-o` must still be passed on the command line.
 
 ```json
 {
-  "input": "openapi.json",
-  "output": "src/api",
-  "adapter": "fetch",
   "errorStyle": "shape",
   "format": true,
-  "report": true
+  "report": true,
+  "onlyTags": ["Users"],
+  "postGenerate": "npm run typecheck"
 }
 ```
 
-Then just run:
-
 ```bash
-npx api-geno generate
+npx api-geno generate -i openapi.json -o src/api
 ```
+
+Other keys: `httpAdapter`, `flat`, `noZod`, `splitServices`, `plugins`, `force`, `dryRun`, `watch`, `verbose`, `pollInterval`. `postGenerate` is a shell command run after files are written.
 
 ---
 
@@ -190,7 +205,7 @@ npx api-geno generate
 |---|---|
 | `both` (default) | Error classes (`AppError`, `HttpError`, `ValidationError`) + shape interfaces |
 | `class` | Error classes only |
-| `shape` | Shape interfaces only (useful if you want plain objects, no `instanceof`) |
+| `shape` | Shape interfaces and `createAppError`-style factories, no classes (plain objects, no `instanceof`) |
 
 ---
 
@@ -205,14 +220,16 @@ const { files, stats } = generateFromOpenAPI('openapi.json', [], {
   errorStyle: 'shape',
 });
 
-// From string (e.g. after fetching a URL yourself)
-const { files, stats } = generateFromOpenAPIContent(jsonString, [], {
-  httpAdapter: 'fetch',
+// From a string (e.g. after fetching a URL yourself)
+const fromString = generateFromOpenAPIContent(jsonString, [], {
+  onlyTags: ['Users'],
 });
 
 // files — Record<string, string> — file path → content
 // stats.endpoints, stats.fileCount, stats.durationMs
 ```
+
+Other options: `flat`, `noZod`, `splitServices`, `report`.
 
 ### Plugin API
 
@@ -232,16 +249,51 @@ const myPlugin: GeneratorPlugin = {
 generateFromOpenAPI('openapi.json', [myPlugin]);
 ```
 
+Hooks are synchronous. Custom plugins work through the programmatic API only. See the [plugin API contract](docs/plugin-api.md).
+
+---
+
+## Known issues
+
+- `validate` crashes on YAML specs.
+- `api-geno generate` without `-i` and `-o` fails even when the config file sets `input` and `output`.
+- The `react-query` plugin emits a `hooks.ts` that does not compile.
+
 ---
 
 ## Development
 
+Requires [Bun](https://bun.sh).
+
 ```bash
-bun install      # install deps + set up git hooks (lefthook)
-bun run build    # compile
-bun run test     # run tests
-bun run verify   # lint + typecheck + test + build (full CI)
+bun install                        # install deps + set up git hooks (lefthook)
+bunx playwright install chromium   # once, for the browser tests
+bun run build                      # compile to dist/
+bun run test                       # run tests
+bun run verify                     # lint + typecheck + test + build
 ```
+
+To run the CLI from source: `bun src/cli.ts generate -i <spec> -o <dir>`.
+
+CI also regenerates `./generated` (git-ignored, and included in `bun run check`) before testing:
+
+```bash
+bun dist/cli.js generate -i tests/fixtures/specs/types.yaml -o ./generated
+```
+
+Git hooks run lint and typecheck on commit, and `verify` on push.
+
+### How generation works
+
+| Step | Code |
+|---|---|
+| CLI: flags, config file, skip check, writing files | `src/cli.ts` |
+| Pipeline: plugin hooks, tag filter, assembling files | `src/index.ts` |
+| Parse the spec into `OpenAPIModel` (`src/models.ts`) | `src/parser/` |
+| Emit TypeScript, one module per output file | `src/generator/`, `src/codegen/builder.ts` |
+| Built-in plugins | `src/plugins/` |
+
+Tests live in `tests/`, spec fixtures in `tests/fixtures/specs/`. After editing a YAML fixture, run `bun run fixtures:sync` to regenerate its JSON twin. `TEST_SPEC.md` defines the test plan and `TEST_PROGRESS.md` tracks it. `TODO.md` is a roadmap, not a description of the current code.
 
 Use [changesets](https://github.com/changesets/changesets) to version changes:
 
