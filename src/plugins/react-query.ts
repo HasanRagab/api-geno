@@ -9,8 +9,8 @@ export const ReactQueryPlugin: GeneratorPlugin = {
 		b.line(
 			'import { useQuery, useMutation, UseQueryOptions, UseMutationOptions } from "@tanstack/react-query";',
 		);
-		b.line('import { Result } from "./errors";');
-		b.line('import type { AppError } from "./errors";');
+		b.line('import { Result } from "./errors.js";');
+		b.line('import type { AppError } from "./errors.js";');
 
 		const services: Record<string, Endpoint[]> = {};
 		for (const ep of api.endpoints) {
@@ -21,7 +21,7 @@ export const ReactQueryPlugin: GeneratorPlugin = {
 
 		for (const [tag, endpoints] of Object.entries(services)) {
 			const serviceName = `${tag}Service`;
-			b.line(`import { ${serviceName} } from "./services/${serviceName}";`);
+			b.line(`import { ${serviceName} } from "./services/${serviceName}.js";`);
 
 			for (const ep of endpoints) {
 				const methodName = ep.operationId;

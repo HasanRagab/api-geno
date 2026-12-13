@@ -21,7 +21,6 @@ export type OpenAPIConfig = {
 	API_KEY_NAME?: string;
 	API_KEY_IN?: "header" | "query";
 	ENCODE_PATH?: (path: string) => string;
-	AXIOS_INSTANCE?: unknown;
 };
 
 export function generateConfig(
@@ -44,7 +43,6 @@ export function generateConfig(
 	b.line("API_KEY_NAME: undefined,");
 	b.line("API_KEY_IN: undefined,");
 	b.line("ENCODE_PATH: undefined,");
-	b.line("AXIOS_INSTANCE: undefined,");
 	b.dedent();
 	b.line("};");
 	return b.toString();
@@ -75,7 +73,6 @@ export function generateConfigTypes(): string {
 	b.line("API_KEY_NAME?: string;");
 	b.line("API_KEY_IN?: 'header' | 'query';");
 	b.line("ENCODE_PATH?: (path: string) => string;");
-	b.line("AXIOS_INSTANCE?: unknown;");
 	b.dedent();
 	b.line("};");
 	return b.toString();

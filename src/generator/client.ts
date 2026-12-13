@@ -15,6 +15,10 @@ function getServiceName(tags?: string[]) {
 	return "ApiService";
 }
 
+function needsRequiredOpts(ep: Endpoint): boolean {
+	return (ep.parameters ?? []).some((p) => p.in === "path" && p.required);
+}
+
 function buildMethod(
 	builder: CodeBuilder,
 	ep: Endpoint,
@@ -73,18 +77,12 @@ function buildMethod(
 	})();
 
 	const bodyType = hasBody ? ep.requestBodyRef || "unknown" : undefined;
-	const hasRequiredParams =
-		paramsType && pathParameters.some((p) => p.required);
-	const optsParts: string[] = [];
-	if (paramsType)
-		optsParts.push(`params${hasRequiredParams ? "" : "?"}: ${paramsType}`);
-	if (bodyType) optsParts.push(`body?: ${bodyType}`);
-	optsParts.push("headers?: Record<string, string>");
-	optsParts.push("cookies?: Record<string, string>");
-
-	const optsDecl = `opts?: { ${optsParts.join("; ")} }`;
+	const requiredOpts = needsRequiredOpts(ep);
+	const optsTypeName = requiredOpts ? "RequiredCallOpts" : "CallOpts";
+	const optsDecl = `opts${requiredOpts ? "" : "?"}: ${optsTypeName}<${paramsType ?? "never"}, ${bodyType ?? "never"}>`;
 	const returnType = `Promise<Result<${responseType}, ${errorTypeName}>>`;
 	const docLines: string[] = [];
+
 	if (ep.summary) docLines.push(ep.summary);
 	if (ep.description) {
 		if (docLines.length > 0) docLines.push("");
@@ -100,47 +98,19 @@ function buildMethod(
 		methodName,
 		{ async: true, params: optsDecl, returns: returnType },
 		(m) => {
-			const pathParamNames = pathParameters.map((p) => p.name);
-			const usedVars = [];
-			if (hasPathParams) usedVars.push("pathParams");
-			if (hasQueryParams) usedVars.push("queryParams");
-			if (bodyType) usedVars.push("body");
-
-			if (usedVars.length > 0) {
-				m.const(
-					`{ ${usedVars.join(", ")} }`,
-					`await this.createMethod({ path: \`${pathTemplate}\`, method: '${lowerMethod}'${pathParamNames.length > 0 ? `, pathParamNames: [${pathParamNames.map((n) => `'${n}'`).join(", ")}]` : ""} }, opts)`,
-				);
-			} else {
-				m.line(
-					`await this.createMethod({ path: \`${pathTemplate}\`, method: '${lowerMethod}'${pathParamNames.length > 0 ? `, pathParamNames: [${pathParamNames.map((n) => `'${n}'`).join(", ")}]` : ""} }, opts)`,
-				);
-			}
-			m.blank();
-			m.line(`return this.request<${responseType}>({`);
+			const names = pathParameters.map((p) => `'${p.name}'`).join(", ");
+			m.line(`return this.call<${responseType}>({`);
 			m.indent();
 			m.line(`path: \`${pathTemplate}\`,`);
 			m.line(`method: '${lowerMethod}',`);
-			if (hasPathParams) m.line("pathParams,");
-			if (hasQueryParams) m.line("queryParams,");
-			if (bodyType) {
-				m.line(`bodySchema: ${ep.requestBodyRef}Schema,`);
-				m.line("body,");
-			}
-			if (ep.queryParamsRef) {
+			if (names) m.line(`pathParamNames: [${names}],`);
+			if (bodyType) m.line(`bodySchema: ${ep.requestBodyRef}Schema,`);
+			if (ep.queryParamsRef)
 				m.line(`paramsSchema: ${ep.queryParamsRef}Schema,`);
-			}
-			m.line(
-				"...(opts?.headers && Object.keys(opts.headers).length > 0 ? { headers: opts.headers } : {}),",
-			);
-			m.line(
-				"...(opts?.cookies && Object.keys(opts.cookies).length > 0 ? { cookies: opts.cookies } : {}),",
-			);
-			if (contentType !== "application/json") {
+			if (contentType !== "application/json")
 				m.line(`contentType: '${contentType}',`);
-			}
 			m.dedent();
-			m.line("});");
+			m.line("}, opts);");
 		},
 	);
 	return methodName;
@@ -162,7 +132,7 @@ export function generateClient(
 	const allEndpointStats: EndpointStats[] = [];
 
 	const rootBuilder = new CodeBuilder();
-	rootBuilder.importType([{ name: "OpenAPIConfig" }], "./openapi.config");
+	rootBuilder.importType([{ name: "OpenAPIConfig" }], "./openapi.config.js");
 
 	const services = new Map<string, Endpoint[]>();
 	if (splitServices) {
@@ -182,7 +152,7 @@ export function generateClient(
 	serviceNames.forEach((serviceName) => {
 		rootBuilder.import(
 			[serviceName],
-			options.flat ? `./${serviceName}` : `./services/${serviceName}`,
+			options.flat ? `./${serviceName}.js` : `./services/${serviceName}.js`,
 		);
 	});
 
@@ -225,25 +195,23 @@ export function generateClient(
 
 	// Generate service files
 	services.forEach((eps, serviceName) => {
+		const hasRequired = eps.some(needsRequiredOpts);
+		const hasOptional = eps.some((ep) => !needsRequiredOpts(ep));
 		const serviceBuilder = new CodeBuilder();
 		// Import order: external, internal core, errors, types
 		serviceBuilder.import(
+			[{ name: errorTypeName, isType: true }],
+			options.flat ? "./errors.js" : "../errors.js",
+		);
+		serviceBuilder.import(
 			[
-				{ name: "AppError", isType: true },
-				{ name: "HttpError", isType: true },
-				{ name: "ValidationError", isType: true },
-				"formatError",
+				"BaseService",
+				...(hasOptional ? [{ name: "CallOpts", isType: true }] : []),
+				...(hasRequired ? [{ name: "RequiredCallOpts", isType: true }] : []),
 			],
-			options.flat ? "./errors" : "../errors",
+			options.flat ? "./request-helper.js" : "../request-helper.js",
 		);
-		serviceBuilder.import(
-			["BaseService"],
-			options.flat ? "./request-helper" : "../request-helper",
-		);
-		serviceBuilder.import(
-			[{ name: "Result", isType: true }, "err", "ok"],
-			"neverthrow",
-		);
+		serviceBuilder.import([{ name: "Result", isType: true }], "neverthrow");
 
 		const serviceTypeImports = new Set<string>();
 		const serviceValidatorImports = new Set<string>();
@@ -268,7 +236,10 @@ export function generateClient(
 		];
 
 		if (allImports.length > 0) {
-			serviceBuilder.import(allImports, options.flat ? "./types" : "../types");
+			serviceBuilder.import(
+				allImports,
+				options.flat ? "./types.js" : "../types.js",
+			);
 		}
 
 		serviceBuilder.classBlock(

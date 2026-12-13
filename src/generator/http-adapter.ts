@@ -1,18 +1,24 @@
 import { CodeBuilder } from "../codegen/builder";
 
 export function generateHttpAdapter(
-	adapter: "axios" | "fetch" = "axios",
+	adapter: "fetch" = "fetch",
+	options: { errorStyle?: "class" | "shape" | "both" } = {},
 ): string {
+	const errorStyle = options.errorStyle || "both";
+	const isShapeMode = errorStyle === "shape";
+	const appErrorType = isShapeMode ? "AppErrorShape" : "AppError";
+	const httpErrorFactory = isShapeMode ? "createHttpError" : "new HttpError";
 	const b = new CodeBuilder();
 
 	// ── shared imports ───────────────────────────────────────────
 	b.import(["err", "ok", "Result"], "neverthrow");
-	b.import([{ name: "OpenAPIConfig", isType: true }], "./openapi.config");
-	b.import(["HttpError"], "./errors");
-	b.import([{ name: "AppError", isType: true }], "./errors");
-
-	if (adapter === "axios") {
-		b.importDefault("axios", "axios");
+	b.import([{ name: "OpenAPIConfig", isType: true }], "./openapi.config.js");
+	if (isShapeMode) {
+		b.import(["createHttpError"], "./errors.js");
+		b.importType(["AppErrorShape"], "./errors.js");
+	} else {
+		b.import(["HttpError"], "./errors.js");
+		b.importType(["AppError"], "./errors.js");
 	}
 
 	b.blank();
@@ -20,7 +26,7 @@ export function generateHttpAdapter(
 	// ── HttpAdapter interface ────────────────────────────────────
 	b.interface("HttpAdapter", {
 		request: {
-			type: "<T>(url: string, options: RequestOptions, config: OpenAPIConfig) => Promise<Result<T, AppError>>",
+			type: `<T>(url: string, options: RequestOptions, config: OpenAPIConfig) => Promise<Result<T, ${appErrorType}>>`,
 		},
 	});
 
@@ -32,6 +38,7 @@ export function generateHttpAdapter(
 	b.line("method?: string;");
 	b.line("headers?: Record<string, string>;");
 	b.line("body?: unknown;");
+	b.line("signal?: AbortSignal;");
 	b.dedent();
 	b.line("};");
 
@@ -70,6 +77,24 @@ export function generateHttpAdapter(
 		b.blank();
 	}
 
+	b.function(
+		"encodeBasicAuth",
+		{
+			params: "value: string",
+			returns: "string",
+		},
+		(f) => {
+			f.const("bytes", "new TextEncoder().encode(value)");
+			f.const(
+				"binary",
+				"Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')",
+			);
+			f.return("btoa(binary)");
+		},
+	);
+
+	b.blank();
+
 	// ── prepareRequest helper ────────────────────────────────────
 	b.function(
 		"prepareRequest",
@@ -87,10 +112,7 @@ export function generateHttpAdapter(
 				"finalUrl",
 				"config.BASE + (config.ENCODE_PATH ? config.ENCODE_PATH(url) : url)",
 			);
-			f.const(
-				"finalHeaders",
-				"{ ...options.headers } as Record<string, string>",
-			);
+			f.const("finalHeaders", "{} as Record<string, string>");
 			f.blank();
 
 			f.if("headers && typeof headers === 'object'", (b) => {
@@ -112,6 +134,9 @@ export function generateHttpAdapter(
 					]);
 				});
 			});
+			f.if("options.headers", (b) => {
+				b.line("Object.assign(finalHeaders, options.headers);");
+			});
 
 			f.blank();
 			f.const("authScheme", "config.AUTH_SCHEME");
@@ -119,7 +144,7 @@ export function generateHttpAdapter(
 				{
 					condition: "authScheme === 'bearer' && token",
 					body: (b) =>
-						b.assign("finalHeaders.Authorization", "`Bearer ${token}`"),
+						b.assign("finalHeaders.Authorization", '"Bearer " + token'),
 				},
 				{
 					condition: "authScheme === 'basic' && username && password",
@@ -127,7 +152,7 @@ export function generateHttpAdapter(
 						b.const("creds", "`${username}:${password}`");
 						b.assign(
 							"finalHeaders.Authorization",
-							"`Basic ${Buffer.from(creds).toString('base64')}`",
+							"'Basic ' + encodeBasicAuth(creds)",
 						);
 					},
 				},
@@ -193,90 +218,59 @@ export function generateHttpAdapter(
 					);
 					tryBody.blank();
 
-					if (adapter === "fetch") {
-						tryBody.line("const response = await fetch(finalUrl,");
-						tryBody.indent();
-						tryBody.object({
-							method: "options.method || 'GET'",
-							headers: "headers",
-							body: "options.body as BodyInit | undefined",
-							credentials:
-								"config.WITH_CREDENTIALS ? 'include' : 'same-origin'",
-						});
-						tryBody.dedent();
-						tryBody.line(");");
+					tryBody.line("const response = await fetch(finalUrl,");
+					tryBody.indent();
+					tryBody.object({
+						method: "options.method || 'GET'",
+						headers: "headers",
+						body: "options.body as BodyInit | undefined",
+						signal: "options.signal",
+						credentials:
+							"config.WITH_CREDENTIALS ? config.CREDENTIALS : 'omit'",
+					});
+					tryBody.dedent();
+					tryBody.line(");");
 
-						tryBody.const("text", "await response.text()");
-						tryBody.const(
-							"contentType",
-							"(response.headers.get('content-type') || '').toLowerCase()",
-						);
-						tryBody.const(
-							"body",
-							"text ? (/(application\\/json|\\+json|\\/json)/i.test(contentType) ? safeParseJson(text) : text) : undefined",
-						);
-						tryBody.if(
-							"contentType && !/application\\/json|\\+json|\\/json|text\\//i.test(contentType)",
-							(b) => {
-								b.const("blob", "await response.blob()");
-								b.return("ok(blob)");
-							},
-						);
-						tryBody.if(
-							"text && /application\\/json|\\+json|\\/json/i.test(contentType) && body === undefined",
-							(b) =>
-								b.return(
-									"err(new HttpError(response.status, 'Failed to parse response JSON', null))",
-								),
-						);
-						tryBody.if("!response.ok", (b) =>
+					tryBody.const("responseForBlob", "response.clone()");
+					tryBody.const("text", "await response.text()");
+					tryBody.const(
+						"contentType",
+						"(response.headers.get('content-type') || '').toLowerCase()",
+					);
+					tryBody.const(
+						"body",
+						"text ? (/(application\\/json|\\+json|\\/json)/i.test(contentType) ? safeParseJson(text) : text) : undefined",
+					);
+					tryBody.if(
+						"contentType && !/application\\/json|\\+json|\\/json|text\\//i.test(contentType)",
+						(b) => {
+							b.const("blob", "await responseForBlob.blob()");
+							b.return("ok(blob)");
+						},
+					);
+					tryBody.if(
+						"text && /application\\/json|\\+json|\\/json/i.test(contentType) && body === undefined",
+						(b) =>
 							b.return(
-								"err(new HttpError(response.status, response.statusText, body))",
+								`err(${httpErrorFactory === "new HttpError" ? `new HttpError(response.status, 'Failed to parse response JSON', null)` : `createHttpError(response.status, 'Failed to parse response JSON', null)`})`,
 							),
-						);
-						tryBody.return("ok(body)");
-					} else {
-						tryBody.const("contentType", "headers['Content-Type']");
-						tryBody.line(
-							"const axiosClient = (config.AXIOS_INSTANCE ?? axios) as typeof axios;",
-						);
-						tryBody.line("const response = await axiosClient(");
-						tryBody.indent();
-						tryBody.object({
-							url: "finalUrl",
-							method: 'options.method || "GET"',
-							headers: "headers",
-							data: "options.body",
-							withCredentials: "config.WITH_CREDENTIALS",
-							responseType:
-								"contentType && !/application\\/json|\\+json|\\/json|text\\//i.test(contentType) ? 'blob' : 'json'",
-						});
-						tryBody.dedent();
-						tryBody.line(");");
-						tryBody.return("ok(response.data)");
-					}
+					);
+					tryBody.if("!response.ok", (b) =>
+						b.return(
+							`err(${httpErrorFactory === "new HttpError" ? `new HttpError(response.status, response.statusText, body)` : `createHttpError(response.status, response.statusText, body)`})`,
+						),
+					);
+					tryBody.return("ok(body)");
 				},
 				"error: unknown",
 				(catchBody) => {
-					if (adapter === "fetch") {
-						catchBody.const(
-							"message",
-							"error instanceof Error ? error.message : 'Network Error'",
-						);
-						catchBody.return("err(new HttpError(0, message, null))");
-					} else {
-						catchBody.const(
-							"axiosError",
-							"error as { response?: { status?: number; statusText?: string; data?: unknown } & { message?: string } }",
-						);
-						catchBody.const("status", "axiosError.response?.status || 0");
-						catchBody.const(
-							"statusText",
-							"axiosError.response?.statusText || (error instanceof Error ? error.message : 'Unknown error')",
-						);
-						catchBody.const("body", "axiosError.response?.data");
-						catchBody.return("err(new HttpError(status, statusText, body))");
-					}
+					catchBody.const(
+						"message",
+						"error instanceof Error ? error.message : 'Network Error'",
+					);
+					catchBody.return(
+						`err(${httpErrorFactory === "new HttpError" ? "new HttpError(0, message, null)" : "createHttpError(0, message, null)"})`,
+					);
 				},
 			);
 		},

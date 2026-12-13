@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import path from "node:path";
+import { parse as parseYaml } from "yaml";
 import type {
 	Endpoint,
 	OpenAPIModel,
@@ -317,13 +319,57 @@ function parseV2(spec: unknown): OpenAPIModel {
 	};
 }
 
-export function parseOpenAPIContent(content: string): OpenAPIModel {
-	const spec = JSON.parse(content);
+export type SpecFormat = "json" | "yaml";
+
+/**
+ * Decide the format from the file name or URL when available,
+ * otherwise from the first character of the content.
+ */
+export function detectSpecFormat(content: string, source?: string): SpecFormat {
+	const ext = source
+		? path.extname(source.split(/[?#]/)[0] ?? "").toLowerCase()
+		: "";
+	if (ext === ".yaml" || ext === ".yml") return "yaml";
+	if (ext === ".json") return "json";
+	const first = content.trimStart()[0];
+	return first === "{" || first === "[" ? "json" : "yaml";
+}
+
+function parseSpecText(
+	content: string,
+	format: SpecFormat,
+	source?: string,
+): unknown {
+	try {
+		return format === "json"
+			? JSON.parse(content)
+			: parseYaml(content, { merge: true, logLevel: "error" });
+	} catch (error: unknown) {
+		const where = source ? ` (${source})` : "";
+		const detail = error instanceof Error ? error.message : String(error);
+		throw new Error(
+			`Failed to parse ${format.toUpperCase()}${where}: ${detail}`,
+		);
+	}
+}
+
+export function parseOpenAPIContent(
+	content: string,
+	source?: string,
+): OpenAPIModel {
+	const text = content.replace(/^\uFEFF/, ""); // strip BOM
+	const spec = parseSpecText(text, detectSpecFormat(text, source), source);
+
+	if (!isObject(spec) || Array.isArray(spec)) {
+		throw new Error(
+			`Invalid OpenAPI document${source ? ` (${source})` : ""}: expected an object at the top level`,
+		);
+	}
 
 	const version =
-		isObject(spec) && typeof spec.openapi === "string"
+		typeof spec.openapi === "string"
 			? spec.openapi
-			: isObject(spec) && typeof spec.swagger === "string"
+			: typeof spec.swagger === "string"
 				? spec.swagger
 				: "";
 
@@ -331,10 +377,10 @@ export function parseOpenAPIContent(content: string): OpenAPIModel {
 	if (version.startsWith("2.")) return parseV2(spec);
 
 	throw new Error(
-		`Unsupported OpenAPI/Swagger version: ${version}. Supported: 2.0, 3.x`,
+		`Unsupported OpenAPI/Swagger version: ${version || "(missing)"}. Supported: 2.0, 3.x`,
 	);
 }
 
 export function parseOpenAPI(filePath: string): OpenAPIModel {
-	return parseOpenAPIContent(fs.readFileSync(filePath, "utf-8"));
+	return parseOpenAPIContent(fs.readFileSync(filePath, "utf-8"), filePath);
 }
