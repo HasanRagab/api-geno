@@ -282,13 +282,15 @@ describe("M5 browser runtime", () => {
 		servers = await setupServers();
 		browser = await chromium.launch({
 			headless: true,
-			// Prefer the system Chromium when present; otherwise use Playwright's own.
-			executablePath: fs.existsSync("/usr/bin/chromium")
-				? "/usr/bin/chromium"
-				: undefined,
+			// CI uses the Chromium that Playwright installed for this version.
+			// Locally, prefer a system Chromium to avoid an extra download.
+			executablePath:
+				!process.env.CI && fs.existsSync("/usr/bin/chromium")
+					? "/usr/bin/chromium"
+					: undefined,
 			args: ["--no-sandbox"],
 		});
-	});
+	}, 60_000);
 
 	afterAll(async () => {
 		await browser.close();
