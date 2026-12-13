@@ -1,16 +1,17 @@
 import { CodeBuilder } from "../codegen/builder";
 
 export function generateCommonHelper(
-	options: { errorStyle?: "class" | "shape" | "both" } = {},
+	options: { errorStyle?: "class" | "shape" | "both"; noZod?: boolean } = {},
 ): string {
 	const errorStyle = options.errorStyle || "both";
 	const isShapeMode = errorStyle === "shape";
 	const errorTypeName = isShapeMode ? "AppErrorShape" : "AppError";
+	const validator = options.noZod ? "Validator" : "z.ZodType<unknown>";
 
 	const b = new CodeBuilder();
 	b.import(["Result"], "neverthrow");
 	b.import(["err", "ok"], "neverthrow");
-	b.importType([{ name: "z" }], "zod");
+	if (!options.noZod) b.importType([{ name: "z" }], "zod");
 	b.import(["httpAdapter"], "./http-adapter.js");
 	b.importType(["OpenAPIConfig"], "./openapi.config.js");
 	if (isShapeMode) {
@@ -21,6 +22,10 @@ export function generateCommonHelper(
 		b.importType(["AppError"], "./errors.js");
 	}
 	b.blank();
+	if (options.noZod) {
+		b.line("type Validator = { parse(data: unknown): unknown };");
+		b.blank();
+	}
 
 	// --- buildUrl helper (throws on a missing path param) ---
 	b.function(
@@ -55,8 +60,7 @@ export function generateCommonHelper(
 	b.function(
 		"validateData",
 		{
-			params:
-				"schema: z.ZodType<unknown> | undefined, data: unknown, mode: 'strict' | 'warn' | 'none' = 'strict'",
+			params: `schema: ${validator} | undefined, data: unknown, mode: 'strict' | 'warn' | 'none' = 'strict'`,
 			returns: `Result<void, ${errorTypeName}>`,
 		},
 		(f) => {
@@ -125,7 +129,7 @@ export function generateCommonHelper(
 							"typeof FileList !== 'undefined' && value instanceof FileList",
 						body: (b) =>
 							b.line(
-								"for (let i = 0; i < value.length; i++) formData.append(key, value[i])",
+								"for (const file of Array.from(value)) formData.append(key, file);",
 							),
 					},
 					{
@@ -188,8 +192,8 @@ export function generateCommonHelper(
 	b.line("method: string;");
 	b.line("pathParams?: Record<string, unknown>;");
 	b.line("queryParams?: Record<string, unknown>;");
-	b.line("paramsSchema?: z.ZodType<unknown>;");
-	b.line("bodySchema?: z.ZodType<unknown>;");
+	b.line(`paramsSchema?: ${validator};`);
+	b.line(`bodySchema?: ${validator};`);
 	b.line("body?: unknown;");
 	b.line("headers?: Record<string, string>;");
 	b.line("cookies?: Record<string, string>;");

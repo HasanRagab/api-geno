@@ -491,7 +491,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -1196,7 +1196,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -1901,7 +1901,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -2606,7 +2606,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -2803,10 +2803,11 @@ export class BaseService {
 "import { type AppError } from '../errors.js';
 import { BaseService, type CallOpts } from '../request-helper.js';
 import { type Result } from 'neverthrow';
+import { type getMeResponse } from '../types.js';
 export class ApiService extends BaseService {
 
-  async getMe(opts?: CallOpts<never, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async getMe(opts?: CallOpts<never, never>): Promise<Result<getMeResponse, AppError>> {
+    return this.call<getMeResponse>({
       path: \`/me\`,
       method: 'get',
     }, opts);
@@ -2815,6 +2816,11 @@ export class ApiService extends BaseService {
 ,
   "types.ts": 
 "import { z } from 'zod';
+
+export const getMeResponseSchema = z.object({
+  user: z.string().optional()
+});
+export type getMeResponse = z.infer<typeof getMeResponseSchema>;
 "
 ,
 }
@@ -3311,7 +3317,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -4063,7 +4069,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -4768,7 +4774,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -5490,7 +5496,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -5691,6 +5697,7 @@ import {
   type MediaItem,
   type createMediaBody,
   type listMediaQueryParams,
+  type listMediaResponse,
   type updateMediaBody,
   createMediaBodySchema,
   listMediaQueryParamsSchema,
@@ -5698,8 +5705,8 @@ import {
 } from '../types.js';
 export class ApiService extends BaseService {
 
-  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<listMediaResponse, AppError>> {
+    return this.call<listMediaResponse>({
       path: \`/media\`,
       method: 'get',
       paramsSchema: listMediaQueryParamsSchema,
@@ -5748,6 +5755,9 @@ export const MediaItemSchema = z.object({
   size: z.number().int().optional()
 });
 export type MediaItem = z.infer<typeof MediaItemSchema>;
+
+export const listMediaResponseSchema = z.array(z.lazy(() => MediaItemSchema));
+export type listMediaResponse = z.infer<typeof listMediaResponseSchema>;
 
 export const createMediaBodySchema = z.object({
   file: z.string().optional(),
@@ -6261,7 +6271,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -6458,10 +6468,11 @@ export class BaseService {
 "import { type AppError } from '../errors.js';
 import { BaseService, type CallOpts } from '../request-helper.js';
 import { type Result } from 'neverthrow';
+import { type pingResponse } from '../types.js';
 export class ApiService extends BaseService {
 
-  async ping(opts?: CallOpts<never, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async ping(opts?: CallOpts<never, never>): Promise<Result<pingResponse, AppError>> {
+    return this.call<pingResponse>({
       path: \`/ping\`,
       method: 'get',
     }, opts);
@@ -6470,6 +6481,11 @@ export class ApiService extends BaseService {
 ,
   "types.ts": 
 "import { z } from 'zod';
+
+export const pingResponseSchema = z.object({
+  message: z.string().optional()
+});
+export type pingResponse = z.infer<typeof pingResponseSchema>;
 "
 ,
 }
@@ -6966,7 +6982,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -7163,10 +7179,11 @@ export class BaseService {
 "import { type AppError } from '../errors.js';
 import { BaseService, type CallOpts } from '../request-helper.js';
 import { type Result } from 'neverthrow';
+import { type pingResponse } from '../types.js';
 export class ApiService extends BaseService {
 
-  async ping(opts?: CallOpts<never, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async ping(opts?: CallOpts<never, never>): Promise<Result<pingResponse, AppError>> {
+    return this.call<pingResponse>({
       path: \`/ping\`,
       method: 'get',
     }, opts);
@@ -7175,6 +7192,11 @@ export class ApiService extends BaseService {
 ,
   "types.ts": 
 "import { z } from 'zod';
+
+export const pingResponseSchema = z.object({
+  message: z.string().optional()
+});
+export type pingResponse = z.infer<typeof pingResponseSchema>;
 "
 ,
 }
@@ -7671,7 +7693,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -8413,7 +8435,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -9145,7 +9167,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -9342,10 +9364,11 @@ export class BaseService {
 "import { type AppError } from '../errors.js';
 import { BaseService, type CallOpts } from '../request-helper.js';
 import { type Result } from 'neverthrow';
+import { type getJsonResponse, type getMultiResponse } from '../types.js';
 export class ApiService extends BaseService {
 
-  async getJson(opts?: CallOpts<never, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async getJson(opts?: CallOpts<never, never>): Promise<Result<getJsonResponse, AppError>> {
+    return this.call<getJsonResponse>({
       path: \`/json\`,
       method: 'get',
     }, opts);
@@ -9368,8 +9391,8 @@ export class ApiService extends BaseService {
       method: 'delete',
     }, opts);
   }
-  async getMulti(opts?: CallOpts<never, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async getMulti(opts?: CallOpts<never, never>): Promise<Result<getMultiResponse, AppError>> {
+    return this.call<getMultiResponse>({
       path: \`/multi-2xx\`,
       method: 'get',
     }, opts);
@@ -9384,6 +9407,14 @@ export class ApiService extends BaseService {
 ,
   "types.ts": 
 "import { z } from 'zod';
+
+export const getJsonResponseSchema = z.object({
+  message: z.string().optional()
+});
+export type getJsonResponse = z.infer<typeof getJsonResponseSchema>;
+
+export const getMultiResponseSchema = z.record(z.string(), z.unknown());
+export type getMultiResponse = z.infer<typeof getMultiResponseSchema>;
 "
 ,
 }
@@ -9880,7 +9911,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -10651,7 +10682,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -11378,7 +11409,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -12166,7 +12197,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -12892,7 +12923,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -13620,7 +13651,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -13817,6 +13848,7 @@ export class BaseService {
 "import { type AppError } from '../errors.js';
 import { BaseService, type CallOpts } from '../request-helper.js';
 import { type Result } from 'neverthrow';
+import { type listItemsResponse } from '../types.js';
 export class ApiService extends BaseService {
 
   /**
@@ -13824,8 +13856,8 @@ export class ApiService extends BaseService {
    * with newlines preserved.
    * 
    */
-  async listItems(opts?: CallOpts<never, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async listItems(opts?: CallOpts<never, never>): Promise<Result<listItemsResponse, AppError>> {
+    return this.call<listItemsResponse>({
       path: \`/items\`,
       method: 'get',
     }, opts);
@@ -13834,6 +13866,9 @@ export class ApiService extends BaseService {
 ,
   "types.ts": 
 "import { z } from 'zod';
+
+export const listItemsResponseSchema = z.record(z.string(), z.unknown());
+export type listItemsResponse = z.infer<typeof listItemsResponseSchema>;
 "
 ,
 }
@@ -14330,7 +14365,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -15035,7 +15070,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -15753,7 +15788,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -15954,6 +15989,7 @@ import {
   type MediaItem,
   type createMediaBody,
   type listMediaQueryParams,
+  type listMediaResponse,
   type updateMediaBody,
   createMediaBodySchema,
   listMediaQueryParamsSchema,
@@ -15961,8 +15997,8 @@ import {
 } from '../types.js';
 export class ApiService extends BaseService {
 
-  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<listMediaResponse, AppError>> {
+    return this.call<listMediaResponse>({
       path: \`/media\`,
       method: 'get',
       paramsSchema: listMediaQueryParamsSchema,
@@ -16012,6 +16048,9 @@ export const MediaItemSchema = z.object({
 });
 export type MediaItem = z.infer<typeof MediaItemSchema>;
 
+export const listMediaResponseSchema = z.array(z.lazy(() => MediaItemSchema));
+export type listMediaResponse = z.infer<typeof listMediaResponseSchema>;
+
 export const createMediaBodySchema = z.object({
   file: z.string().optional(),
   title: z.string().optional()
@@ -16043,6 +16082,7 @@ import {
   type MediaItem,
   type createMediaBody,
   type listMediaQueryParams,
+  type listMediaResponse,
   type updateMediaBody,
   createMediaBodySchema,
   listMediaQueryParamsSchema,
@@ -16050,8 +16090,8 @@ import {
 } from './types.js';
 export class ApiService extends BaseService {
 
-  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<listMediaResponse, AppError>> {
+    return this.call<listMediaResponse>({
       path: \`/media\`,
       method: 'get',
       paramsSchema: listMediaQueryParamsSchema,
@@ -16559,7 +16599,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -16764,6 +16804,9 @@ export const MediaItemSchema = z.object({
 });
 export type MediaItem = z.infer<typeof MediaItemSchema>;
 
+export const listMediaResponseSchema = z.array(z.lazy(() => MediaItemSchema));
+export type listMediaResponse = z.infer<typeof listMediaResponseSchema>;
+
 export const createMediaBodySchema = z.object({
   file: z.string().optional(),
   title: z.string().optional()
@@ -16795,6 +16838,7 @@ import {
   type MediaItem,
   type createMediaBody,
   type listMediaQueryParams,
+  type listMediaResponse,
   type updateMediaBody,
   createMediaBodySchema,
   listMediaQueryParamsSchema,
@@ -16802,8 +16846,8 @@ import {
 } from './types.js';
 export class ApiService extends BaseService {
 
-  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<unknown, AppErrorShape>> {
-    return this.call<unknown>({
+  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<listMediaResponse, AppErrorShape>> {
+    return this.call<listMediaResponse>({
       path: \`/media\`,
       method: 'get',
       paramsSchema: listMediaQueryParamsSchema,
@@ -17241,7 +17285,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -17445,6 +17489,9 @@ export const MediaItemSchema = z.object({
   size: z.number().int().optional()
 });
 export type MediaItem = z.infer<typeof MediaItemSchema>;
+
+export const listMediaResponseSchema = z.array(z.lazy(() => MediaItemSchema));
+export type listMediaResponse = z.infer<typeof listMediaResponseSchema>;
 
 export const createMediaBodySchema = z.object({
   file: z.string().optional(),
@@ -17958,7 +18005,7 @@ function serializeBody(body: unknown, contentType: string): string | FormData | 
     const formData = new FormData();
     Object.entries(body as Record<string, unknown>).forEach(([key, value]) => {
       if (typeof FileList !== 'undefined' && value instanceof FileList) {
-        for (let i = 0; i < value.length; i++) formData.append(key, value[i])
+        for (const file of Array.from(value)) formData.append(key, file);
       } else if (Array.isArray(value)) {
         value.forEach((v) => { formData.append(key, v instanceof Blob ? v : String(v)); })
       } else if (value instanceof Blob) {
@@ -18159,6 +18206,7 @@ import {
   type MediaItem,
   type createMediaBody,
   type listMediaQueryParams,
+  type listMediaResponse,
   type updateMediaBody,
   createMediaBodySchema,
   listMediaQueryParamsSchema,
@@ -18166,8 +18214,8 @@ import {
 } from '../types.js';
 export class ApiService extends BaseService {
 
-  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<unknown, AppError>> {
-    return this.call<unknown>({
+  async listMedia(opts?: CallOpts<listMediaQueryParams, never>): Promise<Result<listMediaResponse, AppError>> {
+    return this.call<listMediaResponse>({
       path: \`/media\`,
       method: 'get',
       paramsSchema: listMediaQueryParamsSchema,
@@ -18216,6 +18264,9 @@ export const MediaItemSchema = z.object({
   size: z.number().int().optional()
 });
 export type MediaItem = z.infer<typeof MediaItemSchema>;
+
+export const listMediaResponseSchema = z.array(z.lazy(() => MediaItemSchema));
+export type listMediaResponse = z.infer<typeof listMediaResponseSchema>;
 
 export const createMediaBodySchema = z.object({
   file: z.string().optional(),

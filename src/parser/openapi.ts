@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { sanitizeIdentifier } from "../generator/utils";
 import type {
 	Endpoint,
 	OpenAPIModel,
@@ -71,30 +72,59 @@ function buildEndpoint(
 	};
 }
 
-function getSuccessResponseRef(d: RawObject): string | undefined {
-	const successResponse =
-		isObject(d.responses) &&
-		(isObject(d.responses["201"]) || isObject(d.responses["200"]))
-			? d.responses["201"] || d.responses["200"]
-			: undefined;
-	if (!successResponse) return undefined;
+/** The schema of the first 2xx answer that has one; 201 and 200 come first. */
+function getSuccessSchema(
+	d: RawObject,
+): { schema: unknown; isJson: boolean } | undefined {
+	const responses = d.responses;
+	if (!isObject(responses)) return undefined;
 
-	const content =
-		isObject(successResponse) &&
-		isObject((successResponse as RawObject).content)
-			? ((successResponse as RawObject).content as Record<
-					string,
-					{ schema?: unknown }
-				>)
-			: undefined;
+	const others = Object.keys(responses).filter(
+		(code) => /^2(\d\d|XX)$/i.test(code) && code !== "200" && code !== "201",
+	);
+	for (const code of ["201", "200", ...others]) {
+		const response = responses[code];
+		if (!isObject(response)) continue;
+		// Swagger 2 puts the schema on the response itself
+		if (!isObject(response.content)) {
+			if (response.schema) return { schema: response.schema, isJson: true };
+			continue;
+		}
+		const content = response.content as Record<string, { schema?: unknown }>;
+		const jsonType = Object.keys(content).find((type) =>
+			/^application\/([\w.-]+\+)?json\b/i.test(type),
+		);
+		const schema = content[jsonType ?? Object.keys(content)[0] ?? ""]?.schema;
+		if (schema) return { schema, isJson: jsonType !== undefined };
+	}
+	return undefined;
+}
 
-	const responseSchema = content
-		? content["application/json"]?.schema || Object.values(content)[0]?.schema
-		: isObject(successResponse)
-			? (successResponse as RawObject).schema
-			: undefined;
+/**
+ * The type name of the success answer. An inline JSON schema gets a name of its
+ * own, added to `inlineSchemas`; without one the method returns `unknown`.
+ */
+function getSuccessResponseRef(
+	d: RawObject,
+	operationId: string,
+	inlineSchemas: Record<string, Schema>,
+	takenNames: Record<string, unknown>,
+): string | undefined {
+	const success = getSuccessSchema(d);
+	if (!success) return undefined;
 
-	return extractSchemaRef(responseSchema);
+	const ref = extractSchemaRef(success.schema);
+	if (ref) return ref;
+
+	const { schema, isJson } = success;
+	// `{}` means "anything", which is what `unknown` already says
+	if (!isJson || !isObject(schema) || Object.keys(schema).length === 0) {
+		return undefined;
+	}
+	let name = `${sanitizeIdentifier(operationId)}Response`;
+	while (name in takenNames || name in inlineSchemas) name += "Data";
+	inlineSchemas[name] = normalizeSchema(schema);
+	return name;
 }
 
 const VALID_HTTP_METHODS = new Set([
@@ -160,7 +190,14 @@ function parseV3(spec: unknown): OpenAPIModel {
 				requestBodyRef = bodyTypeName;
 			}
 
-			const responseRef = getSuccessResponseRef(d);
+			const responseRef = getSuccessResponseRef(
+				d,
+				getOperationId(d, method, path),
+				inlineBodySchemas,
+				isObject(spec.components) && isObject(spec.components.schemas)
+					? spec.components.schemas
+					: {},
+			);
 			const queryParams = parameters.filter((p) => p.in === "query");
 			const operationId = getOperationId(d, method, path);
 			const queryParamsRef = getQueryParamsRef(operationId, queryParams);
@@ -270,7 +307,12 @@ function parseV2(spec: unknown): OpenAPIModel {
 			const contentType =
 				typeof consumes[0] === "string" ? consumes[0] : "application/json";
 
-			const responseRef = getSuccessResponseRef(d);
+			const responseRef = getSuccessResponseRef(
+				d,
+				getOperationId(d, method, path),
+				inlineBodySchemas,
+				isObject(spec.definitions) ? spec.definitions : {},
+			);
 			const queryParams = parameters.filter((p) => p.in === "query");
 			const operationId = getOperationId(d, method, path);
 			const queryParamsRef = getQueryParamsRef(operationId, queryParams);

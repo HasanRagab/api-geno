@@ -158,8 +158,8 @@ api-geno generate -i <source> -o <dir> [options]
 
 | Flag | Default | Description |
 |---|---|---|
-| `-i, --input <source>` | — | **Required.** File path or URL to an OpenAPI 3.x or Swagger 2.0 spec (JSON or YAML) |
-| `-o, --output <dir>` | — | **Required.** Output directory |
+| `-i, --input <source>` | config `input` | **Required** (flag or config). File path or URL to an OpenAPI 3.x or Swagger 2.0 spec (JSON or YAML) |
+| `-o, --output <dir>` | config `output`, else `./generated` | Output directory |
 | `--adapter <adapter>` | `fetch` | HTTP adapter; only `fetch` is supported |
 | `--error-style <style>` | `both` | Error types: `class`, `shape`, or `both` |
 | `--no-zod` | — | Skip Zod schema generation |

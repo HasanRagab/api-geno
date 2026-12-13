@@ -53,6 +53,9 @@ export function getZodType(schema: Schema): string {
 		case "boolean":
 			zodType = "z.boolean()";
 			break;
+		case "null":
+			zodType = "z.null()";
+			break;
 		case "array": {
 			const itemType = schema.items ? getZodType(schema.items) : "z.unknown()";
 			zodType = `z.array(${itemType})`;

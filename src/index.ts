@@ -63,6 +63,7 @@ function runPipeline(
 		errorStyle: options.errorStyle,
 		splitServices: options.splitServices !== false,
 		flat: options.flat,
+		noZod: options.noZod,
 	});
 	const errorsCode = generateErrors(options.errorStyle || "both");
 
@@ -82,6 +83,7 @@ function runPipeline(
 		"openapi.config.ts": configBuilder.toString(),
 		"request-helper.ts": generateCommonHelper({
 			errorStyle: options.errorStyle,
+			noZod: options.noZod,
 		}),
 	};
 
